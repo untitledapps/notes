@@ -1,5 +1,6 @@
 package app.untitlednotes.ui.settings
 
+import app.untitlednotes.data.MAX_BACKUP_BYTES
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.core.net.toUri
 import androidx.compose.ui.text.style.TextAlign
@@ -197,7 +198,20 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            pendingImport = runCatching { context.contentResolver.openInputStream(uri)!!.bufferedReader().use { it.readText() } }.getOrNull()
+            pendingImport = runCatching {
+                context.contentResolver.openInputStream(uri)!!.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        require(out.size() <= MAX_BACKUP_BYTES) { "Too large" }
+                    }
+                    out.toByteArray().decodeToString()
+                }
+            }.getOrNull()
+            if (pendingImport == null) Toast.makeText(context, "This file is not an Untitled Notes backup", Toast.LENGTH_LONG).show()
         }
     }
     val scope = rememberCoroutineScope()

@@ -79,7 +79,9 @@ class WidgetConfigActivity : ComponentActivity() {
         val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
         // Leaving without saving keeps the widget with its current settings.
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
+        // Exported for the launcher: another app could open it with any id. Only our own widgets.
+        val ours = AppWidgetManager.getInstance(this).getAppWidgetInfo(widgetId)?.provider?.packageName == packageName
+        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID || !ours) { finish(); return }
 
         val current = runBlocking { WidgetSettingsStore.load(this@WidgetConfigActivity, widgetId) }
         val shown = WidgetType.of(this, widgetId, current)

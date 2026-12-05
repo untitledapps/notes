@@ -179,7 +179,12 @@ open class UntitledWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
         inBackground(context) { Widgets.update(context, id) }
 
-    override fun onDeleted(context: Context, ids: IntArray) = WidgetSettingsStore.delete(context, ids)
+    // The receiver is exported (the launcher needs it): a widget still on the home screen keeps
+    // its settings even if another app sends a fake "deleted" broadcast.
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val manager = AppWidgetManager.getInstance(context)
+        WidgetSettingsStore.delete(context, ids.filter { manager.getAppWidgetInfo(it) == null }.toIntArray())
+    }
 
     private fun inBackground(context: Context, block: suspend () -> Unit) {
         val pending = goAsync()

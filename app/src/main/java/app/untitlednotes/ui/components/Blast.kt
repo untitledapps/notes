@@ -3,6 +3,7 @@ package app.untitlednotes.ui.components
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -98,7 +99,7 @@ class BlastState(private val scope: CoroutineScope) {
             drop.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 170f))
             launch { delay(400); bar.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 400f)) }
             Sounds.play(Sounds.Effect.Shred)
-            feed.animateTo(1f, tween(1750, easing = CubicBezierEasing(0.35f, 0f, 0.65f, 1f)))
+            feed.animateTo(1f, tween(1750, easing = FeedEasing))
             fade.animateTo(1f, tween(420, easing = LinearEasing))
             shredding = false
             delay(2600)
@@ -254,5 +255,19 @@ fun BlastHost(state: BlastState) {
                 } ?: Box(Modifier.padding(vertical = 22.dp))
             }
         }
+    }
+}
+
+/*
+ * Compose's CubicBezierEasing can throw "has no solution" for a fraction a hair below 1
+ * (0.99999994, float rounding), which crashed the app when a tab change hit the last frame
+ * of the shredder. The ends are pinned and any failure falls back to the plain fraction.
+ */
+private val feedCurve = CubicBezierEasing(0.35f, 0f, 0.65f, 1f)
+private val FeedEasing = Easing { x ->
+    when {
+        x <= 0f -> 0f
+        x >= 0.9999f -> 1f
+        else -> runCatching { feedCurve.transform(x) }.getOrDefault(x)
     }
 }

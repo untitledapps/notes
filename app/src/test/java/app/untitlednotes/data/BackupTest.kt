@@ -38,6 +38,26 @@ class BackupTest {
         assertEquals("A", b.notes.single().title)
     }
 
+    @Test fun `a damaged backup is cleaned before import`() {
+        val bad = sample.copy(
+            settings = AppSettings(seed = Accent(Float.NaN), noteColumns = 40, notePreviewLines = -1, startTab = 9, trashDays = -5),
+            notes = listOf(Note(1, "A", "", Accent(9999f, 7f)), Note(1, "Duplicate", "")),
+            trashedNotes = listOf(TrashedNote(Note(1, "Same id as a note", ""), deletedAt = 1)),
+            stores = listOf(Store(3, "Shop", aisles = listOf(Aisle(4, "Bakery"), Aisle(4, "Twin")))),
+            groceries = listOf(GroceryItem(5, 3, "Bread", aisleId = 77), GroceryItem(6, 999, "Orphan")),
+        )
+        val b = bad.sanitized()
+        assertEquals(listOf("A"), b.notes.map { it.title })
+        assertTrue(b.trashedNotes.isEmpty())
+        assertEquals(279f, b.notes.single().accent.hue, 0.01f)
+        assertEquals(1f, b.notes.single().accent.vivid, 0f)
+        assertEquals(Accent.Purple, b.settings.seed)
+        assertEquals(listOf(2, 9, 0, 30), with(b.settings) { listOf(noteColumns, notePreviewLines, startTab, trashDays) })
+        assertEquals(1, b.stores.single().aisles.size)
+        assertEquals(listOf(5L), b.groceries.map { it.id })
+        assertEquals(null, b.groceries.single().aisleId)
+    }
+
     @Test fun `blank note detection`() {
         assertTrue(Note(1, " ", "\n").isBlank)
         assertEquals(false, Note(1, "", "x").isBlank)

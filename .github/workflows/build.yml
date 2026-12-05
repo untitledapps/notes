@@ -5,6 +5,10 @@ on:
     branches: [main]
   pull_request:
 
+# The build only reads the code; it cannot push or change anything in the repository.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest

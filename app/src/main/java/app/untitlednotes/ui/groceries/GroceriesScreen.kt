@@ -220,10 +220,17 @@ fun GroceriesScreen(
                 return@Column
             }
             if (stores.isEmpty()) {
+                // Names the first store right here, then the list is ready for items
+                // (aisles and color stay in Manage stores).
+                var naming by rememberSaveable { mutableStateOf(false) }
                 EmptyState(Icons.Outlined.Storefront, "No stores yet")
-                Button(onClick = onStores, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Button(onClick = { naming = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Icon(Icons.Rounded.Add, null)
                     Text("Create a store", Modifier.padding(start = 8.dp))
+                }
+                if (naming) NameDialog("New store", "", onDismiss = { naming = false }) { name ->
+                    naming = false
+                    vm.addStore(name)
                 }
                 return@Column
             }

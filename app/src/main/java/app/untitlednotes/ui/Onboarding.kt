@@ -95,7 +95,7 @@ fun Onboarding(store: AppStore) {
         )
         Text("Untitled Notes", style = MaterialTheme.typography.displaySmall, modifier = Modifier.enterStagger(1))
         Text(
-            "Notes, tasks and shopping lists. Everything stays on your phone.",
+            "Notes, tasks, groceries. That's it.",
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp).enterStagger(2),
         )
@@ -103,15 +103,15 @@ fun Onboarding(store: AppStore) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Step(
                 Icons.Outlined.Notifications, "Notifications",
-                "So task reminders can show up.",
+                "So your reminders can ring.",
                 done = notifications, modifier = Modifier.enterStagger(3),
             ) {
                 if (Reliability.canAskForNotifications) ask.launch(Reliability.NOTIFICATION_PERMISSION)
                 else Reliability.openNotificationSettings(context)
             }
             Step(
-                Icons.Outlined.BatteryChargingFull, "Reminders on time",
-                "Set battery to Unrestricted so Android doesn't hold reminders back.",
+                Icons.Outlined.BatteryChargingFull, "Battery",
+                "Set it to Unrestricted so they ring on time.",
                 done = battery, modifier = Modifier.enterStagger(4),
             ) { Reliability.openBattery(context) }
         }

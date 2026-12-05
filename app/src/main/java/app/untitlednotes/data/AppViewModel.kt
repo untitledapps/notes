@@ -52,6 +52,50 @@ data class Backup(
     val labels: List<Label> = emptyList(),
 )
 
+/** Largest backup file read for import: far above any real backup, small enough not to run out of memory. */
+const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
+
+/**
+ * A backup file comes from outside the app and may be damaged or edited by hand. Values the
+ * app could never produce are fixed here, so a bad file cannot crash the app on every launch:
+ * duplicate ids (lists key their rows by id), colors outside the color wheel, settings outside
+ * their choices, grocery items pointing to a missing store or aisle.
+ */
+fun Backup.sanitized(): Backup {
+    fun Accent.safe(): Accent =
+        if (hue.isNaN() || hue < 0f) Accent.None
+        else Accent(hue % 360f, if (vivid.isNaN()) 1f else vivid.coerceIn(0.15f, 1f))
+
+    val noteIds = HashSet<Long>()
+    val cleanNotes = notes.filter { noteIds.add(it.id) }.map { it.copy(accent = it.accent.safe()) }
+    val cleanTrashedNotes = trashedNotes.filter { noteIds.add(it.note.id) }.map { it.copy(note = it.note.copy(accent = it.note.accent.safe())) }
+    val taskIds = HashSet<Long>()
+    val cleanTasks = tasks.filter { taskIds.add(it.id) }.map { it.copy(accent = it.accent.safe()) }
+    val cleanTrashedTasks = trashedTasks.filter { taskIds.add(it.task.id) }.map { it.copy(task = it.task.copy(accent = it.task.accent.safe())) }
+    val cleanStores = stores.distinctBy { it.id }.map { st ->
+        st.copy(accent = st.accent.safe(), aisles = st.aisles.distinctBy { it.id }.map { it.copy(accent = it.accent.safe()) })
+    }
+    val aislesByStore = cleanStores.associate { st -> st.id to st.aisles.map { it.id }.toSet() }
+    val cleanGroceries = groceries.distinctBy { it.id }
+        .filter { it.storeId in aislesByStore }
+        .map { g -> if (g.aisleId != null && g.aisleId !in aislesByStore.getValue(g.storeId)) g.copy(aisleId = null) else g }
+    val st = settings
+    return copy(
+        settings = st.copy(
+            seed = st.seed.safe().takeUnless { it.isNone } ?: Accent.Purple,
+            defaultNoteAccent = st.defaultNoteAccent.safe(),
+            defaultTaskAccent = st.defaultTaskAccent.safe(),
+            startTab = st.startTab.takeIf { it in 0..2 } ?: 0,
+            noteColumns = st.noteColumns.takeIf { it in 1..2 } ?: 2,
+            notePreviewLines = st.notePreviewLines.takeIf { it in setOf(4, 9, 16) } ?: 9,
+            trashDays = st.trashDays.takeIf { it in AppStore.TRASH_CHOICES } ?: 30,
+        ),
+        notes = cleanNotes, tasks = cleanTasks, stores = cleanStores, groceries = cleanGroceries,
+        trashedNotes = cleanTrashedNotes, trashedTasks = cleanTrashedTasks,
+        labels = labels.distinctBy { it.key }.map { it.copy(accent = it.accent.safe()) },
+    )
+}
+
 /**
  * The single source of truth, shared by the UI, widgets and notifications.
  * State lives in memory (Compose snapshot lists, instant UI) and every change
@@ -133,6 +177,8 @@ class AppStore(private val context: Context) {
         stores.asSequence().map { it.id },
         stores.asSequence().flatMap { st -> st.aisles.asSequence().map { it.id } },
         groceries.asSequence().map { it.id },
+        trashedNotes.asSequence().map { it.note.id },
+        trashedTasks.asSequence().map { it.task.id },
     ).flatten().maxOrNull() ?: 0
 
     private fun <T> List<ItemRow>.decode(serializer: KSerializer<T>): List<T> =
@@ -242,7 +288,7 @@ class AppStore(private val context: Context) {
 
     /** Replaces everything with the backup. Returns a short summary, or throws if the file is not a backup. */
     fun importJson(json: String): String {
-        val b = AppJson.decodeFromString(Backup.serializer(), json)
+        val b = AppJson.decodeFromString(Backup.serializer(), json).sanitized()
         notes.clear(); notes.addAll(b.notes)
         tasks.clear(); tasks.addAll(b.tasks)
         stores.clear(); stores.addAll(b.stores)
@@ -251,7 +297,8 @@ class AppStore(private val context: Context) {
         trashedTasks.clear(); trashedTasks.addAll(b.trashedTasks)
         labels.clear(); labels.addAll(b.labels)
         registerMissingLabels()
-        settings = b.settings.copy(onboarded = true)
+        // The backup folder belongs to this phone (a permission Android gave here), not to the file.
+        settings = b.settings.copy(onboarded = true, autoBackupFolder = settings.autoBackupFolder, lastBackupAt = settings.lastBackupAt)
         if (settings.modulesOn == 0) settings = settings.copy(notesOn = true, tasksOn = true, groceriesOn = true)
         ids.set(maxOf(ids.get(), maxId()))
         return "${b.notes.size} notes, ${b.tasks.size} tasks, ${b.stores.size} stores, ${b.groceries.size} items"

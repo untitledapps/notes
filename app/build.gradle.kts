@@ -18,8 +18,8 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 
 /** Bump here for every release: MAJOR = breaking change (e.g. backup format), MINOR = features, PATCH = fixes. */
 object appVersion {
-    const val major = 0
-    const val minor = 13
+    const val major = 1
+    const val minor = 0
     const val patch = 0
 }
 
