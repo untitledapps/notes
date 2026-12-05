@@ -5,7 +5,7 @@ MAJOR changes break compatibility (e.g. the backup format), MINOR adds features,
 The version is set in `app/build.gradle.kts` (`appVersion`).
 
 ## 1.0.1
-- Removed Google's encrypted dependency list from the APK, as IzzyOnDroid asks.
+- Removed Google's encrypted dependency list from the APK.
 
 ## 1.0.0
 - Hello World!

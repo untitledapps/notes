@@ -56,8 +56,8 @@ android {
         }
     }
 
-    // No Google-encrypted dependency list in the APK: only Google can read it, so F-Droid
-    // style repositories (IzzyOnDroid) flag it. The dependencies are public in this repo anyway.
+    // No Google-encrypted dependency list in the APK: only Google could read it, and the
+    // dependencies are public in this repo anyway.
     dependenciesInfo {
         includeInApk = false
         includeInBundle = false
@@ -105,23 +105,6 @@ val copyChangelog = tasks.register<Copy>("copyChangelog") {
     into(layout.buildDirectory.dir("generated/changelog"))
 }
 tasks.named("preBuild") { dependsOn(copyChangelog) }
-
-// IzzyOnDroid shows the notes of each version from fastlane/…/changelogs/<versionCode>.txt.
-// They are copied from this version's section of CHANGELOG.md, so the changelog is written once.
-val fastlaneChangelog = tasks.register("fastlaneChangelog") {
-    val source = rootProject.file("CHANGELOG.md")
-    val version = "${appVersion.major}.${appVersion.minor}.${appVersion.patch}"
-    val code = appVersion.major * 10_000 + appVersion.minor * 100 + appVersion.patch
-    val target = rootProject.file("fastlane/metadata/android/en-US/changelogs/$code.txt")
-    inputs.file(source)
-    outputs.file(target)
-    doLast {
-        val section = source.readText().replace("\r\n", "\n")
-            .substringAfter("\n## $version", "").substringAfter("\n").substringBefore("\n## ").trim()
-        if (section.isNotEmpty()) target.writeText(section + "\n")
-    }
-}
-tasks.named("preBuild") { dependsOn(fastlaneChangelog) }
 
 // Every release build (the one installed on the phone) runs the unit tests first:
 // a failing test stops the build, so a regression never reaches the phone.

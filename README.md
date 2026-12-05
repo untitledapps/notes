@@ -29,9 +29,9 @@ ads, and does not even ask for Internet access: everything stays on your phone.
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1_notes.png" alt="Notes" /></td>
-    <td align="center" width="33%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2_tasks.png" alt="Tasks" /></td>
-    <td align="center" width="33%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3_groceries.png" alt="Groceries" /></td>
+    <td align="center" width="33%"><img src="docs/screenshots/1_notes.png" alt="Notes" /></td>
+    <td align="center" width="33%"><img src="docs/screenshots/2_tasks.png" alt="Tasks" /></td>
+    <td align="center" width="33%"><img src="docs/screenshots/3_groceries.png" alt="Groceries" /></td>
   </tr>
   <tr>
     <td valign="top">
@@ -54,9 +54,9 @@ ads, and does not even ask for Internet access: everything stays on your phone.
 
 <table>
   <tr>
-    <td align="center" width="33%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/4_note.png" alt="A note being edited" /></td>
-    <td align="center" width="33%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/5_dark.png" alt="Dark theme" /></td>
-    <td align="center" width="33%"><img src="fastlane/metadata/android/en-US/images/phoneScreenshots/6_settings.png" alt="Settings" /></td>
+    <td align="center" width="33%"><img src="docs/screenshots/4_note.png" alt="A note being edited" /></td>
+    <td align="center" width="33%"><img src="docs/screenshots/5_dark.png" alt="Dark theme" /></td>
+    <td align="center" width="33%"><img src="docs/screenshots/6_settings.png" alt="Settings" /></td>
   </tr>
 </table>
 
