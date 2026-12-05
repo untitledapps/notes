@@ -1,0 +1,1 @@
+- Removed Google's encrypted dependency list from the APK, as IzzyOnDroid asks.
