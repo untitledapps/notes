@@ -1,0 +1,20 @@
+name: Dependabot auto-merge
+
+# Dependabot's pull requests merge on their own once the required checks pass.
+# Nothing is released until a version tag is pushed.
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  automerge:
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'untitledapps/notes'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge once the checks pass
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"
