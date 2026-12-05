@@ -540,7 +540,8 @@ private fun AboutCard(version: String, onEgg: () -> Unit, onWhatsNew: () -> Unit
             modifier = Modifier.padding(top = 4.dp),
         )
         Text("Version $version", style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 12.dp))
-        Text("Made with 💜 by Lythed", style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 2.dp))
+        Text("Made with 💜 by Lythed*", style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 2.dp))
+        Text("* Human ideas, AI code.", style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.7f), modifier = Modifier.padding(top = 2.dp))
         Button(
             onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, GITHUB_URL.toUri())) } },
             modifier = Modifier.padding(top = 20.dp),
