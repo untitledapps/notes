@@ -21,7 +21,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - name: Lint, unit tests and release build
         run: ./gradlew lintRelease testDebugUnitTest assembleRelease
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: apk
           path: app/build/outputs/apk/release/*.apk
