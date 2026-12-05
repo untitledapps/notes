@@ -150,5 +150,7 @@ Untitled Notes is free software, released under the [GNU General Public License 
 <div align="center">
   <a href="https://github.com/untitledapps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mark-dark.png" /><img src="docs/mark-light.png" alt="untitled" width="36" /></picture></a>
   <br />
-  <sub>Made with 💜 by <a href="https://github.com/Lythedd">Lythed</a> · <a href="CHANGELOG.md">What's new</a></sub>
+  <sub>Made with 💜 by <a href="https://github.com/Lythedd">Lythed</a>* · <a href="CHANGELOG.md">What's new</a></sub>
+  <br />
+  <sub><sub>* Human ideas, AI code.</sub></sub>
 </div>
