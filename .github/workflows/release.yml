@@ -1,0 +1,75 @@
+name: Release
+
+# Pushing a tag such as v1.0.1 builds the signed APK and publishes the GitHub release,
+# with this version's notes from CHANGELOG.md.
+on:
+  push:
+    tags: ['v*']
+
+# Needed to create the release; nothing else is written.
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Check the tag, the app version and the changelog agree
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          part() { sed -n "s/.*const val $1 = \([0-9]*\).*/\1/p" app/build.gradle.kts; }
+          app="$(part major).$(part minor).$(part patch)"
+          if [ "$version" != "$app" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the app version $app (app/build.gradle.kts)."
+            exit 1
+          fi
+          tr -d '\r' < CHANGELOG.md | awk -v head="## $version" '$0 == head { on = 1; next } /^## / { on = 0 } on' > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no notes under \"## $version\"."
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Restore the signing key
+        env:
+          KEYSTORE: ${{ secrets.UNTITLED_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::The UNTITLED_KEYSTORE_BASE64 secret is missing."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "UNTITLED_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Lint, unit tests and release build
+        env:
+          UNTITLED_STORE_PASSWORD: ${{ secrets.UNTITLED_STORE_PASSWORD }}
+          UNTITLED_KEY_ALIAS: ${{ secrets.UNTITLED_KEY_ALIAS }}
+          UNTITLED_KEY_PASSWORD: ${{ secrets.UNTITLED_KEY_PASSWORD }}
+        run: ./gradlew lintRelease testDebugUnitTest assembleRelease
+
+      # Never publish an APK signed with anything but the release key (e.g. the debug key).
+      - name: Check the APK's signing certificate
+        run: |
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          cp app/build/outputs/apk/release/app-release.apk "untitled-notes-$VERSION.apk"
+          "$apksigner" verify --print-certs "untitled-notes-$VERSION.apk" | tee "$RUNNER_TEMP/certs.txt"
+          grep -q "SHA-256 digest: 9c5b2eb71a3b761819db165174d232a8361a7bc972507d58a9593856e115f276" "$RUNNER_TEMP/certs.txt"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "untitled-notes-$VERSION.apk" \
+            --title "$VERSION" --notes-file "$RUNNER_TEMP/notes.md" --verify-tag
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
