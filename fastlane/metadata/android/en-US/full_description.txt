@@ -1,0 +1,21 @@
+<p>An app for the small lists of everyday life. It works offline, has no account and no ads, and does not even ask for Internet access: everything stays on your phone.</p>
+
+<p><b>Notes</b><br>
+Markdown styled as you type: headings, bold, checklists you can tick, quotes. Labels with a color or an emoji, favorites, search, list or grid.</p>
+
+<p><b>Tasks</b><br>
+Reminders for this evening, tomorrow, next week or any time. Check them off or snooze them from the notification, or pin the whole list there.</p>
+
+<p><b>Groceries</b><br>
+One list per store. Aisles sort a list in shop order, − and + change quantities, and one search covers every store.</p>
+
+<p><b>Also</b></p>
+<ul>
+<li>One widget that shows your tasks, your grocery lists or a note, at any size.</li>
+<li>A trash for deleted notes and tasks, a daily backup to a folder you pick, and export or import of everything as one JSON file.</li>
+<li>Material 3 Expressive design, with colors from your wallpaper or a color you choose.</li>
+<li>Notes, Tasks and Groceries can each be turned off.</li>
+</ul>
+
+<p><b>Privacy</b><br>
+No Internet permission, no tracking, no Google services. Android's cloud backup is turned off too: to move to a new phone, use Export and Import.</p>
