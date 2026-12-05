@@ -1,0 +1,28 @@
+# Gradle and Kotlin
+.gradle/
+.kotlin/
+build/
+/app/build/
+
+# Local machine
+local.properties
+.idea/
+*.iml
+captures/
+.externalNativeBuild/
+.cxx/
+.DS_Store
+Thumbs.db
+
+# Signing: keys and their passwords never go in the repository
+*.jks
+*.keystore
+keystore.properties
+signing.properties
+
+# Python (tools/)
+__pycache__/
+*.pyc
+
+# Org assets and setup notes (not part of the app)
+/org/

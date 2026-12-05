@@ -1,0 +1,127 @@
+package app.untitlednotes.ui.settings
+
+import app.untitlednotes.ui.notes.headline
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteForever
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import app.untitlednotes.data.AppViewModel
+import app.untitlednotes.ui.components.ConfirmDeleteButton
+import app.untitlednotes.ui.components.EmptyState
+import app.untitlednotes.ui.components.rememberHaptics
+import app.untitlednotes.ui.theme.Accent
+import app.untitlednotes.ui.theme.swatch
+
+private fun daysLeft(deletedAt: Long, keep: Int): Int {
+    val left = keep - ((System.currentTimeMillis() - deletedAt) / 86_400_000L).toInt()
+    return left.coerceAtLeast(0)
+}
+
+private fun leftLabel(deletedAt: Long, keep: Int) = when (val d = daysLeft(deletedAt, keep)) {
+    0 -> "Deleted for good today"
+    1 -> "1 day left"
+    else -> "$d days left"
+}
+
+/** Deleted notes and tasks, kept as long as the Trash setting says: restore or delete for good. */
+@Composable
+fun TrashScreen(vm: AppViewModel, onBack: () -> Unit) {
+    val haptic = rememberHaptics()
+    SettingsPage("Trash", onBack) {
+        item(key = "intro") {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 8.dp, end = 0.dp, top = 4.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Kept ${daysLabel(vm.settings.trashDays)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                if (vm.trashCount > 0) {
+                    ConfirmDeleteButton(
+                        label = "Empty",
+                        armedLabel = "Delete all?",
+                        onConfirm = vm::emptyTrash,
+                        requireConfirm = true,
+                    )
+                }
+            }
+        }
+        if (vm.trashCount == 0) {
+            item(key = "empty") { EmptyState(Icons.Outlined.DeleteOutline, "Trash is empty") }
+        }
+        if (vm.trashedNotes.isNotEmpty()) {
+            settingsGroup(
+                "Notes",
+                *vm.trashedNotes.map { t ->
+                    @Composable {
+                        TrashRow(
+                            title = t.note.headline(),
+                            subtitle = leftLabel(t.deletedAt, vm.settings.trashDays),
+                            accent = t.note.accent,
+                            onRestore = { haptic(HapticFeedbackType.Confirm); vm.restoreNote(t.note) },
+                            onDelete = { haptic(HapticFeedbackType.Reject); vm.deleteNoteForever(t.note.id) },
+                        )
+                    }
+                }.toTypedArray(),
+            )
+        }
+        if (vm.trashedTasks.isNotEmpty()) {
+            settingsGroup(
+                "Tasks",
+                *vm.trashedTasks.map { t ->
+                    @Composable {
+                        TrashRow(
+                            title = t.task.text,
+                            subtitle = listOfNotNull(t.task.detail.ifBlank { null }, leftLabel(t.deletedAt, vm.settings.trashDays)).joinToString(" · "),
+                            accent = t.task.accent,
+                            onRestore = { haptic(HapticFeedbackType.Confirm); vm.restoreTasks(listOf(t.task)) },
+                            onDelete = { haptic(HapticFeedbackType.Reject); vm.deleteTaskForever(t.task.id) },
+                        )
+                    }
+                }.toTypedArray(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrashRow(title: String, subtitle: String, accent: Accent, onRestore: () -> Unit, onDelete: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(10.dp).clip(CircleShape)
+                .background(if (accent.isNone) MaterialTheme.colorScheme.outline else accent.swatch()),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title.ifBlank { "Untitled" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        IconButton(onClick = onRestore) { Icon(Icons.Outlined.RestoreFromTrash, "Restore", tint = MaterialTheme.colorScheme.primary) }
+        IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteForever, "Delete for good", tint = MaterialTheme.colorScheme.error) }
+    }
+}

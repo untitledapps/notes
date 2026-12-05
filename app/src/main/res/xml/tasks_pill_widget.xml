@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Older widget, hidden from the picker (the "Untitled Notes" widget replaces it); the ones
+     already on a home screen keep working. -->
+<!-- One row high, like the system weather and battery pills (some launchers, like ColorOS,
+     won't shrink a widget to one row). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_tasks_pill_desc"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="110dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:resizeMode="horizontal"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:configure="app.untitlednotes.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional|hide_from_picker" />

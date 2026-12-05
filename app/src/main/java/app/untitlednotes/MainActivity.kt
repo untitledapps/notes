@@ -1,0 +1,80 @@
+package app.untitlednotes
+
+import app.untitlednotes.ui.AddRequest
+import android.content.Intent
+import android.os.Bundle
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import app.untitlednotes.system.Notifications
+import app.untitlednotes.data.WhatsNew
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import app.untitlednotes.ui.App
+import app.untitlednotes.ui.theme.UntitledTheme
+
+class MainActivity : ComponentActivity() {
+    private val store by lazy { app.store }
+    /** Tab asked by a notification (opened on Tasks), consumed by the UI. */
+    private var requestedTab by mutableStateOf<Int?>(null)
+    /** Note asked by the notes widget, opened in the editor by the UI. */
+    private var requestedNote by mutableStateOf<Long?>(null)
+    /** Store asked by the groceries widget. */
+    private var requestedStore by mutableStateOf<Long?>(null)
+    /** Set when this opening of the app should show "What's new". */
+    private var whatsNewRequested by mutableStateOf(false)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        // Only a fresh launch from the notification; never replayed when Android recreates the screen.
+        if (savedInstanceState == null) readRequests(intent)
+        clearRequests(intent)
+        setContent {
+            UntitledTheme(store.settings) {
+                App(
+                    store, requestedTab, onTabHandled = { requestedTab = null },
+                    requestedNote = requestedNote, onNoteHandled = { requestedNote = null },
+                    requestedStore = requestedStore, onStoreHandled = { requestedStore = null },
+                    showWhatsNew = whatsNewRequested, onWhatsNewShown = { whatsNewRequested = false },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        readRequests(intent)
+        clearRequests(intent)
+        setIntent(intent)
+    }
+
+    private fun readRequests(intent: Intent) {
+        intent.getIntExtra(Notifications.EXTRA_TAB, -1).takeIf { it >= 0 }?.let { requestedTab = it }
+        intent.getLongExtra(Notifications.EXTRA_NOTE, -1).takeIf { it >= 0 }?.let { requestedNote = it }
+        intent.getLongExtra(Notifications.EXTRA_STORE, -1).takeIf { it >= 0 }?.let { requestedStore = it }
+        intent.getIntExtra(Notifications.EXTRA_ADD, -1).takeIf { it >= 0 }?.let { AddRequest.tab = it }
+    }
+
+    private fun clearRequests(intent: Intent) {
+        intent.removeExtra(Notifications.EXTRA_TAB)
+        intent.removeExtra(Notifications.EXTRA_NOTE)
+        intent.removeExtra(Notifications.EXTRA_STORE)
+        intent.removeExtra(Notifications.EXTRA_ADD)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (app.isNewOpening(System.currentTimeMillis()) && WhatsNew.shouldShow(store.settings, app.versionName)) {
+            whatsNewRequested = true
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        app.wentToBackground(System.currentTimeMillis())
+        // Never lose the last keystrokes when the app goes to the background.
+        store.flush()
+    }
+}

@@ -1,0 +1,321 @@
+package app.untitlednotes.ui.notes
+
+import app.untitlednotes.ui.components.FavoriteStar
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.LocalTextSelectionColors
+import androidx.compose.foundation.text.selection.TextSelectionColors
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.rounded.TextFormat
+import androidx.compose.material3.Surface
+import app.untitlednotes.markdown.Format
+import app.untitlednotes.markdown.FormatAction
+import app.untitlednotes.ui.components.ConfirmDeleteIconButton
+import app.untitlednotes.ui.components.LocalBlast
+import app.untitlednotes.ui.components.LabelPicker
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import app.untitlednotes.data.AppViewModel
+import app.untitlednotes.markdown.Markdown
+import app.untitlednotes.markdown.MarkdownColors
+import app.untitlednotes.markdown.MarkdownTransformation
+import app.untitlednotes.ui.components.AccentDot
+import app.untitlednotes.ui.components.AccentPicker
+import app.untitlednotes.ui.components.PredictiveBackPage
+import app.untitlednotes.ui.components.rememberHaptics
+import app.untitlednotes.ui.components.sharedContainer
+import app.untitlednotes.ui.components.sharedText
+import app.untitlednotes.ui.theme.colors
+import androidx.compose.ui.graphics.Color
+
+/**
+ * The editor keeps the regular light/dark background for comfortable reading;
+ * the note color lives in the title, markers, checkboxes, cursor and selection.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: () -> Unit) {
+    val note = vm.note(noteId) ?: return
+    val haptic = rememberHaptics()
+    val scheme = MaterialTheme.colorScheme
+    val accent = note.accent
+    val c = accent.colors()
+    val tint = if (accent.isNone) scheme.onSurface else c.strong
+
+    var title by remember { mutableStateOf(TextFieldValue(note.title)) }
+    var body by remember { mutableStateOf(TextFieldValue(note.body)) }
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var showColors by remember { mutableStateOf(false) }
+    val showToolbar = vm.settings.noteToolbar
+    val blast = LocalBlast.current
+
+    val md = MarkdownColors(
+        text = scheme.onSurface,
+        accent = if (accent.isNone) scheme.primary else c.strong,
+        muted = scheme.onSurface.copy(alpha = 0.4f),
+        codeBackground = if (accent.isNone) scheme.surfaceContainerHigh else c.container,
+        onAccent = scheme.surface,
+    )
+    // The line being edited shows its inline markers (**, *, `…`) so they can be changed.
+    val cursorLine = remember(body.text, body.selection.start) {
+        val t = body.text
+        val at = body.selection.start.coerceIn(0, t.length)
+        val ls = t.lastIndexOf('\n', at - 1) + 1
+        val le = t.indexOf('\n', at).let { if (it < 0) t.length else it }
+        ls..le
+    }
+    val rendered = remember(body.text, cursorLine, md) { Markdown.render(body.text, md, revealLine = cursorLine) }
+    val currentRendered by rememberUpdatedState(rendered)
+    val selection = TextSelectionColors(handleColor = md.accent, backgroundColor = md.accent.copy(alpha = 0.3f))
+
+    // Where the last touch on the text went down, to correct a tap past the end of a line.
+    var lastTap by remember { mutableStateOf<Offset?>(null) }
+
+    /**
+     * A list, checklist or quote line ends with a zero-width stand-in for its line break (see
+     * Markdown.render). A tap past the end of such a line lands after it, which shows at the
+     * start of the next line: the cursor goes back to the end of the line that was touched.
+     */
+    fun fixTapAtLineEnd(v: TextFieldValue): TextFieldValue {
+        val tap = lastTap ?: return v
+        lastTap = null
+        val l = layout ?: return v
+        if (v.text != body.text || !v.selection.collapsed || v.selection == body.selection) return v
+        val r = currentRendered
+        val shown = r.mapping.originalToTransformed(v.selection.start)
+        val touched = l.getLineForVerticalPosition(tap.y)
+        if (l.getLineForOffset(shown) <= touched) return v
+        val end = l.getLineEnd(touched)
+        if (end == 0 || r.text.text.getOrNull(end - 1) != Markdown.LINE_BREAK) return v
+        return v.copy(selection = TextRange(r.mapping.transformedToOriginal(end - 1)))
+    }
+
+    fun setBody(v: TextFieldValue) {
+        body = v
+        vm.updateNote(noteId) { it.copy(body = v.text) }
+    }
+
+    PredictiveBackPage(onBack) { pageModifier ->
+      Box(pageModifier.sharedContainer(sharedKey, NoteCardShape)) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = scheme.surface,
+            topBar = {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                    actions = {
+                        IconToggleButton(
+                            checked = note.favorite,
+                            onCheckedChange = {
+                                haptic(HapticFeedbackType.ToggleOn)
+                                vm.updateNote(noteId) { n -> n.copy(favorite = it) }
+                            },
+                        ) {
+                            FavoriteStar(note.favorite, color = md.accent, offColor = scheme.onSurfaceVariant)
+                        }
+                        IconToggleButton(
+                            checked = showToolbar,
+                            onCheckedChange = {
+                                haptic(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                                vm.updateSettings { st -> st.copy(noteToolbar = it) }
+                            },
+                        ) {
+                            Icon(Icons.Rounded.TextFormat, "Formatting bar", tint = if (showToolbar) md.accent else scheme.onSurfaceVariant)
+                        }
+                        AccentDot(accent) { showColors = true }
+                        ConfirmDeleteIconButton(requireConfirm = false, onConfirm = {
+                            val removed = vm.deleteNote(noteId)
+                            onBack()
+                            if (removed != null) blast?.noteTrashed(removed, vm, c)
+                        })
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surface, scrolledContainerColor = scheme.surface),
+                )
+            },
+        ) { padding ->
+            CompositionLocalProvider(LocalTextSelectionColors provides selection) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 24.dp),
+                ) {
+                    BasicTextField(
+                        value = title,
+                        onValueChange = {
+                            title = it
+                            vm.updateNote(noteId) { n -> n.copy(title = it.text) }
+                        },
+                        textStyle = MaterialTheme.typography.headlineMedium.copy(color = tint),
+                        cursorBrush = SolidColor(md.accent),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp, bottom = 12.dp)
+                            .sharedText("note-title-$noteId"),
+                        decorationBox = { inner ->
+                            if (title.text.isEmpty()) {
+                                Text("Title", style = MaterialTheme.typography.headlineMedium, color = tint.copy(alpha = 0.4f))
+                            }
+                            inner()
+                        },
+                    )
+                    LabelPicker(vm, note.tags, { t -> vm.updateNote(noteId) { it.copy(tags = t) } }, Modifier.padding(bottom = 12.dp))
+                    BasicTextField(
+                        value = body,
+                        onValueChange = { raw ->
+                            val new = fixTapAtLineEnd(raw)
+                            val smart = Markdown.smartBackspace(body.text, new.text, new.selection.start)
+                                ?: Markdown.continueList(body.text, new.text, new.selection.start)
+                            setBody(if (smart != null) TextFieldValue(smart.first, TextRange(smart.second)) else new)
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = scheme.onSurface),
+                        cursorBrush = SolidColor(md.accent),
+                        visualTransformation = remember(rendered) { MarkdownTransformation(rendered) { Markdown.render(it, md) } },
+                        onTextLayout = { layout = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 160.dp)
+                            .drawWithContent {
+                                drawContent()
+                                with(Markdown) { drawDecorations(layout, rendered, md) }
+                            }
+                            // Tapping a drawn checkbox toggles it instead of moving the cursor.
+                            .pointerInput(Unit) {
+                                val slop = 10.dp.toPx()
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(pass = PointerEventPass.Initial)
+                                    lastTap = down.position
+                                    val l = layout ?: return@awaitEachGesture
+                                    val r = currentRendered
+                                    val box = r.boxes.firstOrNull { b ->
+                                        Markdown.boxRect(l, b)?.inflate(slop)?.contains(down.position) == true
+                                    }?.source ?: return@awaitEachGesture
+                                    down.consume()
+                                    val up = waitForUpOrCancellation(PointerEventPass.Initial) ?: return@awaitEachGesture
+                                    up.consume()
+                                    haptic(HapticFeedbackType.ToggleOn)
+                                    setBody(body.copy(text = Markdown.toggleAt(body.text, box)))
+                                }
+                            },
+                        decorationBox = { inner ->
+                            if (body.text.isEmpty()) {
+                                Text(
+                                    "Start writing…  # heading  **bold**  - [ ] checklist",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = scheme.onSurface.copy(alpha = 0.4f),
+                                )
+                            }
+                            inner()
+                        },
+                    )
+                }
+            }
+        }
+
+        // Formatting bar: floats above the keyboard, inserts markdown at the cursor.
+        AnimatedVisibility(
+            showToolbar,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .padding(12.dp),
+        ) {
+            MarkdownToolbar(md.accent) { action -> setBody(Format.apply(body, action)) }
+        }
+      }
+    }
+
+    if (showColors) {
+        ModalBottomSheet(onDismissRequest = { showColors = false }) {
+            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
+                Text("Note color", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
+                AccentPicker(accent, { a -> vm.updateNote(noteId) { it.copy(accent = a) } })
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownToolbar(accent: Color, onAction: (FormatAction) -> Unit) {
+    val haptic = rememberHaptics()
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 4.dp,
+    ) {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FormatAction.entries.forEachIndexed { i, a ->
+                if (i == 4 || i == 8) {
+                    Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+                }
+                IconButton(onClick = { haptic(HapticFeedbackType.SegmentTick); onAction(a) }) {
+                    Icon(a.icon, a.label, tint = if (i < 4) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}

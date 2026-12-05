@@ -1,0 +1,584 @@
+package app.untitlednotes.data
+
+import android.content.Context
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import app.untitlednotes.ui.theme.Accent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicLong
+
+/** Screens still say `vm`: the store plays the view model role for the whole app. */
+typealias AppViewModel = AppStore
+
+private val Context.settingsStore by preferencesDataStore("settings")
+private val SETTINGS = stringPreferencesKey("settings_json")
+
+val AppJson = Json { ignoreUnknownKeys = true; encodeDefaults = true; coerceInputValues = true }
+
+/** The export file. `version` lets future versions read old backups. */
+@Serializable
+data class Backup(
+    val version: Int = 1,
+    val exportedAt: Long = System.currentTimeMillis(),
+    val settings: AppSettings,
+    val notes: List<Note>,
+    val tasks: List<TaskItem>,
+    val stores: List<Store>,
+    val groceries: List<GroceryItem>,
+    val trashedNotes: List<TrashedNote> = emptyList(),
+    val trashedTasks: List<TrashedTask> = emptyList(),
+    val labels: List<Label> = emptyList(),
+)
+
+/**
+ * The single source of truth, shared by the UI, widgets and notifications.
+ * State lives in memory (Compose snapshot lists, instant UI) and every change
+ * is written to the database shortly after, in the background.
+ */
+class AppStore(private val context: Context) {
+    private val db = AppDatabase.open(context)
+    private val io = Mutex()
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val ids = AtomicLong(1000)
+    private fun nextId() = ids.incrementAndGet()
+
+    /** Called after each persisted change (reminders, notification, widgets). */
+    var onTasksChanged: (suspend () -> Unit)? = null
+    var onGroceriesChanged: (suspend () -> Unit)? = null
+    var onNotesChanged: (suspend () -> Unit)? = null
+    /** The app's colors or theme changed (the widgets use them). */
+    var onLookChanged: (suspend () -> Unit)? = null
+
+    // region Settings
+    var settings by mutableStateOf(AppSettings())
+        private set
+
+    fun updateSettings(transform: (AppSettings) -> AppSettings) {
+        val before = settings.trashDays
+        val next = transform(settings)
+        if (next.modulesOn == 0) return // at least one module stays on
+        settings = next
+        if (settings.trashDays != before) purgeTrash()
+    }
+    // endregion
+
+    val notes = mutableStateListOf<Note>()
+    val tasks = mutableStateListOf<TaskItem>()
+    val stores = mutableStateListOf<Store>()
+    val groceries = mutableStateListOf<GroceryItem>()
+
+    /** Trash: deleted notes and tasks, kept [AppSettings.trashDays] days. */
+    val trashedNotes = mutableStateListOf<TrashedNote>()
+    val trashedTasks = mutableStateListOf<TrashedTask>()
+
+    /** Labels with their color and emoji (items refer to them by name). */
+    val labels = mutableStateListOf<Label>()
+
+    // region Persistence
+    private suspend fun load() {
+        settings = context.settingsStore.data.first()[SETTINGS]
+            ?.let { runCatching { AppJson.decodeFromString(AppSettings.serializer(), it) }.getOrNull() }
+            ?: AppSettings()
+        // Settings saved with every module off (an older bug) get them back.
+        if (settings.modulesOn == 0) settings = settings.copy(notesOn = true, tasksOn = true, groceriesOn = true)
+        val dao = db.items()
+        val n = dao.all(NOTE).decode(Note.serializer())
+        val t = dao.all(TASK).decode(TaskItem.serializer())
+        val s = dao.all(STORE).decode(Store.serializer())
+        val g = dao.all(GROCERY).decode(GroceryItem.serializer())
+        if (n.isEmpty() && t.isEmpty() && s.isEmpty() && g.isEmpty() && !settings.onboarded) {
+            seed()
+        } else {
+            notes.addAll(n); tasks.addAll(t); groceries.addAll(g)
+            trashedNotes.addAll(dao.all(TRASH_NOTE).decode(TrashedNote.serializer()))
+            trashedTasks.addAll(dao.all(TRASH_TASK).decode(TrashedTask.serializer()))
+            purgeTrash()
+            labels.addAll(dao.all(LABEL).decode(Label.serializer()))
+            registerMissingLabels()
+            // Early builds seeded two sample stores (ids 100 and 101): drop them unless they hold items.
+            stores.addAll(s.filterNot { st -> st.id in setOf(100L, 101L) && g.none { it.storeId == st.id } })
+        }
+        ids.set(maxOf(1000, maxId()))
+        // What is on disk now: nothing to write until it changes.
+        persisted.forEach { it.markWritten() }
+        writtenSettings = settings
+    }
+
+    /** The highest id in use (notes, tasks, stores, aisles, items): new ids start above it. */
+    private fun maxId(): Long = sequenceOf(
+        notes.asSequence().map { it.id },
+        tasks.asSequence().map { it.id },
+        stores.asSequence().map { it.id },
+        stores.asSequence().flatMap { st -> st.aisles.asSequence().map { it.id } },
+        groceries.asSequence().map { it.id },
+    ).flatten().maxOrNull() ?: 0
+
+    private fun <T> List<ItemRow>.decode(serializer: KSerializer<T>): List<T> =
+        mapNotNull { runCatching { AppJson.decodeFromString(serializer, it.json) }.getOrNull() }
+
+    /**
+     * A list saved in the database as rows of [kind]. Each change is written shortly after
+     * (debounced); [flush] writes at once. A list equal to the last one written is skipped.
+     */
+    private inner class Persisted<T>(
+        val kind: String,
+        val list: List<T>,
+        val serializer: KSerializer<T>,
+        val after: (suspend () -> Unit)? = null,
+    ) {
+        private var written: List<T>? = null
+
+        fun markWritten() { written = list.toList() }
+
+        suspend fun save(items: List<T> = list.toList()) {
+            if (items == written) return
+            withContext(Dispatchers.IO) {
+                // A row's id only has to be unique in its list: its position is.
+                val rows = items.mapIndexed { i, item -> ItemRow(kind, i.toLong(), i, AppJson.encodeToString(serializer, item)) }
+                io.withLock { db.items().replace(kind, rows) }
+            }
+            // Only once on disk: a failed write is tried again with the next change or flush.
+            written = items
+        }
+
+        @OptIn(FlowPreview::class)
+        fun watch() = scope.launch {
+            snapshotFlow { list.toList() }.drop(1).debounce(350).collect { items ->
+                save(items)
+                after?.invoke()
+            }
+        }
+    }
+
+    private val persisted = listOf(
+        Persisted(NOTE, notes, Note.serializer()) { onNotesChanged?.invoke() },
+        Persisted(TASK, tasks, TaskItem.serializer()) { onTasksChanged?.invoke() },
+        Persisted(STORE, stores, Store.serializer()) { onGroceriesChanged?.invoke() },
+        Persisted(GROCERY, groceries, GroceryItem.serializer()) { onGroceriesChanged?.invoke() },
+        Persisted(TRASH_NOTE, trashedNotes, TrashedNote.serializer()),
+        Persisted(TRASH_TASK, trashedTasks, TrashedTask.serializer()),
+        Persisted(LABEL, labels, Label.serializer()),
+    )
+
+    private var writtenSettings: AppSettings? = null
+
+    // After the lists and [persisted] above: Kotlin runs initializers in the order they're written.
+    init {
+        runBlocking(Dispatchers.IO) { load() }
+        observe()
+    }
+
+    @OptIn(FlowPreview::class)
+    private fun observe() {
+        persisted.forEach { it.watch() }
+        scope.launch {
+            var modules = Triple(settings.notesOn, settings.tasksOn, settings.groceriesOn)
+            fun look(s: AppSettings) = listOf(s.colorSource, s.seed, s.paletteStyle, s.contrast, s.pureBlack)
+            var lookBefore = look(settings)
+            snapshotFlow { settings }.drop(1).debounce(200).collect { s ->
+                writeSettings(s)
+                onTasksChanged?.invoke() // notification options live in settings
+                val now = Triple(s.notesOn, s.tasksOn, s.groceriesOn)
+                if (now != modules) {
+                    modules = now
+                    onNotesChanged?.invoke()
+                    onGroceriesChanged?.invoke()
+                }
+                if (look(s) != lookBefore) {
+                    lookBefore = look(s)
+                    onLookChanged?.invoke()
+                }
+            }
+        }
+    }
+
+    private suspend fun writeSettings(s: AppSettings) {
+        if (s == writtenSettings) return
+        withContext(Dispatchers.IO) {
+            context.settingsStore.edit { it[SETTINGS] = AppJson.encodeToString(AppSettings.serializer(), s) }
+        }
+        writtenSettings = s
+    }
+
+    /** Writes what changed right now (app going to background, a widget or notification action). */
+    fun flush() {
+        val snapshots = persisted.map { it to it.list.toList() }
+        val st = settings
+        runBlocking {
+            snapshots.forEach { (p, items) -> @Suppress("UNCHECKED_CAST") (p as Persisted<Any?>).save(items as List<Any?>) }
+            writeSettings(st)
+        }
+    }
+
+    fun exportJson(): String = AppJson.encodeToString(
+        Backup.serializer(),
+        Backup(
+            settings = settings, notes = notes.toList(), tasks = tasks.toList(), stores = stores.toList(), groceries = groceries.toList(),
+            trashedNotes = trashedNotes.toList(), trashedTasks = trashedTasks.toList(), labels = labels.toList(),
+        ),
+    )
+
+    /** Replaces everything with the backup. Returns a short summary, or throws if the file is not a backup. */
+    fun importJson(json: String): String {
+        val b = AppJson.decodeFromString(Backup.serializer(), json)
+        notes.clear(); notes.addAll(b.notes)
+        tasks.clear(); tasks.addAll(b.tasks)
+        stores.clear(); stores.addAll(b.stores)
+        groceries.clear(); groceries.addAll(b.groceries)
+        trashedNotes.clear(); trashedNotes.addAll(b.trashedNotes)
+        trashedTasks.clear(); trashedTasks.addAll(b.trashedTasks)
+        labels.clear(); labels.addAll(b.labels)
+        registerMissingLabels()
+        settings = b.settings.copy(onboarded = true)
+        if (settings.modulesOn == 0) settings = settings.copy(notesOn = true, tasksOn = true, groceriesOn = true)
+        ids.set(maxOf(ids.get(), maxId()))
+        return "${b.notes.size} notes, ${b.tasks.size} tasks, ${b.stores.size} stores, ${b.groceries.size} items"
+    }
+
+    /** First launch: only a welcome note. Stores are all created by the user. */
+    private fun seed() {
+        notes += Note(
+            1, "Welcome",
+            """
+            # Untitled Notes
+            Notes support **bold**, *italic*, ~~strike~~ and `code`.
+
+            ## Checklists
+            - [ ] Tap a box to check it
+            - [x] Lists continue when you press Enter
+            - Plain bullets work too
+
+            > Use the formatting bar below to add styles without typing symbols.
+            """.trimIndent(),
+            accent = Accent.Purple, favorite = true,
+        )
+    }
+    // endregion
+
+    // region Notes
+    fun note(id: Long): Note? = notes.firstOrNull { it.id == id }
+
+    fun newNote(): Long {
+        val id = nextId()
+        notes.add(0, Note(id, "", "", accent = settings.defaultNoteAccent))
+        return id
+    }
+
+    fun updateNote(id: Long, transform: (Note) -> Note) {
+        val i = notes.indexOfFirst { it.id == id }
+        if (i >= 0) notes[i] = transform(notes[i]).copy(updatedAt = System.currentTimeMillis())
+    }
+
+    /** Moves a note to the trash (blank notes are simply dropped, or when [toTrash] is false). */
+    fun deleteNote(id: Long, toTrash: Boolean = true): Note? {
+        val n = note(id) ?: return null
+        notes.remove(n)
+        if (toTrash && !n.isBlank) trashedNotes.add(0, TrashedNote(n, System.currentTimeMillis()))
+        return n
+    }
+
+    /** Undo or restore from the trash. */
+    fun restoreNote(note: Note) {
+        trashedNotes.removeAll { it.note.id == note.id }
+        if (note(note.id) == null) notes.add(note)
+    }
+    // endregion
+
+    // region Tasks
+    // Cached: recomputed only when a task changes, not on every read.
+    val activeTasks: List<TaskItem> by derivedStateOf { tasks.filterNot { it.done }.sortedBy { it.order } }
+    val completedTasks: List<TaskItem> by derivedStateOf { tasks.filter { it.done }.sortedByDescending { it.completedAt } }
+
+    /** Label names in the user's order (notes and tasks share them). */
+    val allTags: List<String> by derivedStateOf { labels.map { it.name } }
+
+    fun addTask(text: String, detail: String, accent: Accent, reminder: LocalDateTime?, tags: List<String> = emptyList()) {
+        val order = if (settings.newTasksOnTop) (tasks.minOfOrNull { it.order } ?: 0) - 1
+        else (tasks.maxOfOrNull { it.order } ?: 0) + 1
+        tasks.add(TaskItem(nextId(), text.trim(), detail.trim(), accent, reminder = reminder, order = order, tags = tags))
+    }
+
+    /** Completing keeps `order`, so un-completing puts the task back where it was. */
+    fun toggleTask(id: Long) {
+        val i = tasks.indexOfFirst { it.id == id }
+        if (i < 0) return
+        val t = tasks[i]
+        tasks[i] = t.copy(done = !t.done, completedAt = if (t.done) null else System.currentTimeMillis())
+    }
+
+    /** Marks a task done (from a notification or a widget); a task already done stays as it is. */
+    fun completeTask(id: Long) = updateTask(id) { if (it.done) it else it.copy(done = true, completedAt = System.currentTimeMillis()) }
+
+    fun updateTask(id: Long, transform: (TaskItem) -> TaskItem) {
+        val i = tasks.indexOfFirst { it.id == id }
+        if (i >= 0) tasks[i] = transform(tasks[i])
+    }
+
+    /**
+     * Drag to reorder: moves [fromKey] to [toKey]'s place among the tasks to do.
+     * The same set of order values is reused, so completed tasks keep their slot.
+     */
+    fun moveTask(fromKey: Any, toKey: Any) {
+        val list = activeTasks.toMutableList()
+        val from = list.indexOfFirst { it.id == fromKey }
+        val to = list.indexOfFirst { it.id == toKey }
+        if (from < 0 || to < 0) return
+        val orders = list.map { it.order }.sorted()
+        list.add(to, list.removeAt(from))
+        list.forEachIndexed { i, t -> if (t.order != orders[i]) updateTask(t.id) { it.copy(order = orders[i]) } }
+    }
+
+    fun deleteTask(id: Long): List<TaskItem> = trash(tasks.filter { it.id == id })
+
+    fun clearCompletedTasks(): List<TaskItem> = trash(tasks.filter { it.done })
+
+    private fun trash(removed: List<TaskItem>): List<TaskItem> {
+        tasks.removeAll(removed)
+        val now = System.currentTimeMillis()
+        trashedTasks.addAll(0, removed.map { TrashedTask(it, now) })
+        return removed
+    }
+
+    /** Undo or restore from the trash: tasks come back with their order intact. */
+    fun restoreTasks(items: List<TaskItem>) {
+        val ids = items.map { it.id }.toSet()
+        trashedTasks.removeAll { it.task.id in ids }
+        tasks.addAll(items.filter { t -> tasks.none { it.id == t.id } })
+    }
+    // endregion
+
+    // region Labels
+
+    /** The labels of an item, in the user's label order. */
+    fun labelsOf(tags: List<String>): List<Label> = orderTags(tags, allTags).map(::label)
+
+    /** The label for [name] (case-insensitive); a plain one if it has no entry yet. */
+    fun label(name: String): Label = labels.firstOrNull { it.key == name.lowercase() } ?: Label(name)
+
+    /**
+     * Creates or edits a label. Renaming it ([previous] = old name) renames it on
+     * every note and task that has it.
+     */
+    fun saveLabel(label: Label, previous: String? = null) {
+        val clean = label.copy(name = label.name.trim())
+        if (clean.name.isEmpty()) return
+        val oldKey = (previous ?: clean.name).lowercase()
+        val i = labels.indexOfFirst { it.key == oldKey }
+        if (i >= 0) labels[i] = clean else labels.add(clean)
+        if (previous != null && previous.lowercase() != clean.key) {
+            fun rename(tags: List<String>) = tags.map { if (it.lowercase() == oldKey) clean.name else it }.distinctBy { it.lowercase() }
+            notes.replaceAll { n -> if (n.tags.any { it.lowercase() == oldKey }) n.copy(tags = rename(n.tags)) else n }
+            tasks.replaceAll { t -> if (t.tags.any { it.lowercase() == oldKey }) t.copy(tags = rename(t.tags)) else t }
+        }
+    }
+
+    /** How many notes and tasks carry the label. */
+    fun labelUses(name: String): Int {
+        val key = name.lowercase()
+        return notes.count { n -> n.tags.any { it.lowercase() == key } } + tasks.count { t -> t.tags.any { it.lowercase() == key } }
+    }
+
+    /** Removes a label everywhere. */
+    fun deleteLabel(name: String) {
+        val key = name.lowercase()
+        labels.removeAll { it.key == key }
+        notes.replaceAll { n -> if (n.tags.any { it.lowercase() == key }) n.copy(tags = n.tags.filterNot { it.lowercase() == key }) else n }
+        tasks.replaceAll { t -> if (t.tags.any { it.lowercase() == key }) t.copy(tags = t.tags.filterNot { it.lowercase() == key }) else t }
+    }
+
+    /** Labels typed before the registry existed get an entry (no color, no emoji). */
+    private fun registerMissingLabels() {
+        val known = labels.map { it.key }.toMutableSet()
+        (notes.flatMap { it.tags } + tasks.flatMap { it.tags }).forEach { name ->
+            if (known.add(name.lowercase())) labels.add(Label(name))
+        }
+    }
+    // endregion
+
+    // region Trash
+    val trashCount: Int get() = trashedNotes.size + trashedTasks.size
+
+    fun deleteNoteForever(id: Long) { trashedNotes.removeAll { it.note.id == id } }
+
+    fun deleteTaskForever(id: Long) { trashedTasks.removeAll { it.task.id == id } }
+
+    /** How many trashed items a trash duration of [days] would delete right away. */
+    fun purgedBy(days: Int): Int {
+        val limit = System.currentTimeMillis() - days * 86_400_000L
+        return trashedNotes.count { it.deletedAt <= limit } + trashedTasks.count { it.deletedAt <= limit }
+    }
+
+    /** Drops what has been in the trash longer than the chosen retention. */
+    fun purgeTrash() {
+        val limit = System.currentTimeMillis() - settings.trashDays * 86_400_000L
+        trashedNotes.removeAll { it.deletedAt <= limit }
+        trashedTasks.removeAll { it.deletedAt <= limit }
+    }
+
+    fun emptyTrash() {
+        trashedNotes.clear()
+        trashedTasks.clear()
+    }
+    // endregion
+
+    // region Groceries
+    fun store(id: Long): Store? = stores.firstOrNull { it.id == id }
+
+    // Grouped once per change, not filtered again by every tab, list and widget that reads it.
+    private val groceriesByStore: Map<Long, List<GroceryItem>> by derivedStateOf { groceries.groupBy { it.storeId } }
+
+    /** The items of a store (to buy and in the cart), in the order they were added. */
+    fun groceriesOf(storeId: Long): List<GroceryItem> = groceriesByStore[storeId].orEmpty()
+
+    fun addStore(name: String): Long {
+        val id = nextId()
+        stores.add(Store(id, name.trim().ifEmpty { "New store" }, Accent.presets.drop(1).random()))
+        return id
+    }
+
+    fun updateStore(id: Long, transform: (Store) -> Store) {
+        val i = stores.indexOfFirst { it.id == id }
+        if (i >= 0) stores[i] = transform(stores[i])
+    }
+
+    fun deleteStore(id: Long) {
+        stores.removeAll { it.id == id }
+        groceries.removeAll { it.storeId == id }
+    }
+
+    fun moveLabel(fromKey: Any, toKey: Any) {
+        val from = labels.indexOfFirst { it.key == fromKey }
+        val to = labels.indexOfFirst { it.key == toKey }
+        if (from >= 0 && to >= 0) labels.add(to, labels.removeAt(from))
+    }
+
+    fun moveStore(fromKey: Any, toKey: Any) {
+        val from = stores.indexOfFirst { it.id == fromKey }
+        val to = stores.indexOfFirst { it.id == toKey }
+        if (from >= 0 && to >= 0) stores.add(to, stores.removeAt(from))
+    }
+
+    fun addAisle(storeId: Long, name: String) {
+        if (name.isBlank()) return
+        updateStore(storeId) {
+            val used = it.aisles.map { a -> a.accent }.toSet()
+            val accent = Accent.presets.drop(1).firstOrNull { a -> a !in used } ?: Accent.presets.drop(1).random()
+            it.copy(aisles = it.aisles + Aisle(nextId(), name.trim(), accent), aislesEnabled = true)
+        }
+    }
+
+    fun renameAisle(storeId: Long, aisleId: Long, name: String) {
+        updateStore(storeId) { s -> s.copy(aisles = s.aisles.map { if (it.id == aisleId) it.copy(name = name.trim()) else it }) }
+    }
+
+    fun setAisleAccent(storeId: Long, aisleId: Long, accent: Accent) {
+        updateStore(storeId) { s -> s.copy(aisles = s.aisles.map { if (it.id == aisleId) it.copy(accent = accent) else it }) }
+    }
+
+    fun deleteAisle(storeId: Long, aisleId: Long) {
+        updateStore(storeId) { s -> s.copy(aisles = s.aisles.filterNot { it.id == aisleId }) }
+        groceries.replaceAll { if (it.aisleId == aisleId) it.copy(aisleId = null) else it }
+    }
+
+    fun moveAisle(storeId: Long, fromKey: Any, toKey: Any) {
+        updateStore(storeId) { s ->
+            val list = s.aisles.toMutableList()
+            val from = list.indexOfFirst { it.id == fromKey }
+            val to = list.indexOfFirst { it.id == toKey }
+            if (from >= 0 && to >= 0) list.add(to, list.removeAt(from))
+            s.copy(aisles = list)
+        }
+    }
+
+    /** Every name ever typed, remembering its aisle per store, for autocomplete. */
+    fun suggestions(storeId: Long, query: String): List<GroceryItem> {
+        if (query.isBlank()) return emptyList()
+        val q = query.trim().lowercase()
+        return groceries
+            .filter { it.storeId == storeId && it.name.lowercase().startsWith(q) && it.name.lowercase() != q }
+            .distinctBy { it.name.lowercase() }
+            .take(4)
+    }
+
+    fun addGrocery(storeId: Long, name: String, quantity: String, aisleId: Long?) {
+        groceries.add(GroceryItem(nextId(), storeId, name.trim(), quantity.trim(), aisleId))
+    }
+
+    fun toggleGrocery(id: Long) {
+        val item = grocery(id) ?: return
+        setGroceryChecked(id, !item.checked)
+    }
+
+    /**
+     * Puts an item in the cart or takes it out. With "Check off everywhere" on, the
+     * items with the same name in the other stores follow.
+     */
+    fun setGroceryChecked(id: Long, checked: Boolean) {
+        val item = grocery(id) ?: return
+        val name = item.name.trim().lowercase()
+        val now = System.currentTimeMillis()
+        for (i in groceries.indices) {
+            val g = groceries[i]
+            val same = g.id == id || (settings.cartEverywhere && g.name.trim().lowercase() == name)
+            if (same && g.checked != checked) groceries[i] = g.copy(checked = checked, checkedAt = if (checked) now else 0)
+        }
+    }
+
+    fun grocery(id: Long): GroceryItem? = groceries.firstOrNull { it.id == id }
+
+    fun updateGrocery(id: Long, transform: (GroceryItem) -> GroceryItem) {
+        val i = groceries.indexOfFirst { it.id == id }
+        if (i >= 0) groceries[i] = transform(groceries[i])
+    }
+
+    fun deleteGrocery(id: Long) {
+        groceries.removeAll { it.id == id }
+    }
+
+    /** Removes the items in the cart of a store; returns them (for Undo). */
+    fun clearChecked(storeId: Long): List<GroceryItem> {
+        val removed = groceries.filter { it.storeId == storeId && it.checked }
+        groceries.removeAll { it.storeId == storeId && it.checked }
+        return removed
+    }
+
+    fun restoreGroceries(items: List<GroceryItem>) {
+        groceries.addAll(items.filter { item -> groceries.none { it.id == item.id } })
+    }
+    // endregion
+
+    companion object {
+        /** Stops of the trash duration slider, in days. */
+        val TRASH_CHOICES = listOf(1, 3, 7, 14, 30, 60, 90, 180, 365)
+
+        private const val NOTE = "note"
+        private const val TASK = "task"
+        private const val STORE = "store"
+        private const val GROCERY = "grocery"
+        private const val TRASH_NOTE = "trash_note"
+        private const val TRASH_TASK = "trash_task"
+        private const val LABEL = "label"
+    }
+}

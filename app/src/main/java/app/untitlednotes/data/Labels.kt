@@ -1,0 +1,29 @@
+package app.untitlednotes.data
+
+/**
+ * Groups items by their label: unlabeled items first (key null), then one group per
+ * label, in the user's label [order] (names, case-insensitive); labels missing from it
+ * come last, alphabetically. An item with several labels goes in the group of the one
+ * that comes first in [order]. Order inside a group is the input order.
+ */
+fun <T> groupByFirstTag(items: List<T>, order: List<String> = emptyList(), tags: (T) -> List<String>): List<Pair<String?, List<T>>> {
+    val rank = order.withIndex().associate { (i, name) -> name.lowercase() to i }
+    val (untagged, tagged) = items.partition { tags(it).isEmpty() }
+    val groups = tagged.groupBy { item -> tags(item).minBy { rank[it.lowercase()] ?: Int.MAX_VALUE } }
+        .entries
+        .groupBy { it.key.lowercase() } // "Work" and "work" are the same label
+        .entries
+        .sortedWith(compareBy({ rank[it.key] ?: Int.MAX_VALUE }, { it.key }))
+        .map { (_, entries) -> entries.first().key to entries.flatMap { it.value } }
+    return buildList {
+        if (untagged.isNotEmpty()) add(null to untagged)
+        addAll(groups)
+    }
+}
+
+/** [tags] in the user's label [order] (case-insensitive); unknown ones keep their place at the end. */
+fun orderTags(tags: List<String>, order: List<String>): List<String> {
+    if (tags.size < 2) return tags
+    val rank = order.withIndex().associate { (i, name) -> name.lowercase() to i }
+    return tags.sortedBy { rank[it.lowercase()] ?: Int.MAX_VALUE }
+}

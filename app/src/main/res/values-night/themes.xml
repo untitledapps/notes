@@ -1,0 +1,8 @@
+<!-- Android 12-13: closest Material You neutrals (surface container colors exist from Android 14, see values-v34). -->
+<resources>
+    <style name="Theme.UntitledNotes" parent="android:Theme.DeviceDefault.DayNight">
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/system_neutral1_900</item>
+    </style>
+</resources>

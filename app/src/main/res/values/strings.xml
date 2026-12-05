@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">Untitled Notes</string>
+    <string name="task_done">Done</string>
+    <string name="widget_tasks">Tasks</string>
+    <string name="widget_tasks_desc">Your to-do list, check tasks off from the home screen</string>
+    <string name="widget_groceries">Groceries</string>
+    <string name="widget_notes">Note</string>
+    <string name="widget_notes_desc">One note on your home screen, checklists included</string>
+    <string name="widget_groceries_desc">The shopping list of your first store</string>
+    <string name="widget_tasks_pill_desc">A pill: how many tasks are left, and the next one to check off</string>
+    <string name="widget_groceries_pill_desc">A pill: how many items are left to buy in a store</string>
+    <string name="widget_notes_pill_desc">A pill that opens one of your notes</string>
+    <string name="widget_check">Check</string>
+    <string name="widget_add">Add</string>
+    <string name="widget_name" translatable="false">Untitled Notes</string>
+    <string name="widget_desc">Your tasks, groceries or a note: pick one, resize it freely</string>
+    <string name="widget_favorite">Favorite</string>
+</resources>

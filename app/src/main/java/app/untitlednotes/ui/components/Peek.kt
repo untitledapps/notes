@@ -1,0 +1,193 @@
+package app.untitlednotes.ui.components
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import androidx.compose.ui.util.lerp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.ui.platform.LocalDensity
+
+/**
+ * Long-press "peek": the pressed item grows out of the list into a card in the
+ * middle of the screen (Material container transform) with editable details,
+ * over a blurred, dimmed background. Closing shrinks it back into the item.
+ */
+@Stable
+class PeekState(private val scope: CoroutineScope) {
+    var key by mutableStateOf<Any?>(null)
+        private set
+    internal var content by mutableStateOf<(@Composable () -> Unit)?>(null)
+    internal var color by mutableStateOf(Color.Transparent)
+    internal var corner by mutableStateOf(20.dp)
+    internal var origin by mutableStateOf(Rect.Zero)
+    /** The item was deleted from inside the peek: fade away instead of returning. */
+    internal var gone by mutableStateOf(false)
+    /** Layout handles of peekable items; their bounds are only computed when a peek opens or closes. */
+    internal val sources = HashMap<Any, LayoutCoordinates>()
+    private fun boundsOf(key: Any?): Rect? = sources[key]?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
+    val progress = Animatable(0f)
+    val isOpen: Boolean get() = content != null
+
+    fun open(key: Any, color: Color, corner: Dp, content: @Composable () -> Unit) {
+        this.key = key
+        this.color = color
+        this.corner = corner
+        this.origin = boundsOf(key) ?: Rect.Zero
+        this.gone = false
+        this.content = content
+        scope.launch {
+            progress.snapTo(0f)
+            progress.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 340f))
+        }
+    }
+
+    fun close(deleted: Boolean = false) {
+        if (content == null) return
+        gone = deleted
+        boundsOf(key)?.let { origin = it }
+        scope.launch {
+            progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = if (deleted) 600f else 420f))
+            content = null
+            key = null
+        }
+    }
+}
+
+val LocalPeek = staticCompositionLocalOf<PeekState?> { null }
+
+@Composable
+fun rememberPeekState(): PeekState {
+    val scope = rememberCoroutineScope()
+    return remember { PeekState(scope) }
+}
+
+/** Marks a list item that can be peeked: remembers where it is and hides it while it's lifted out. */
+@Composable
+fun Modifier.peekSource(key: Any): Modifier {
+    val peek = LocalPeek.current ?: return this
+    return this
+        .onPlaced { peek.sources[key] = it }
+        .graphicsLayer { alpha = if (peek.key == key && !peek.gone) 0f else 1f }
+}
+
+/** Opens a peek on long press with the right haptic. */
+@Composable
+fun rememberPeekOpener(): (key: Any, color: Color, corner: Dp, content: @Composable () -> Unit) -> Unit {
+    val peek = LocalPeek.current
+    val haptic = rememberHaptics()
+    return remember(peek, haptic) {
+        { key, color, corner, content ->
+            haptic(HapticFeedbackType.LongPress)
+            peek?.open(key, color, corner, content)
+        }
+    }
+}
+
+@Composable
+fun PeekHost(state: PeekState) {
+    val content = state.content ?: return
+    BackHandler { state.close() }
+    val density = LocalDensity.current
+    val top = WindowInsets.statusBars.getTop(density)
+    val bottom = maxOf(WindowInsets.navigationBars.getBottom(density), WindowInsets.ime.getBottom(density))
+    val margin = with(density) { 16.dp.toPx() }
+    val endCorner = with(density) { 32.dp.toPx() }
+    val startCorner = with(density) { state.corner.toPx() }
+    var cardRect by remember { mutableStateOf(Rect.Zero) }
+
+    Box(Modifier.fillMaxSize()) {
+        // Scrim: tap outside to close.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = state.progress.value.coerceIn(0f, 1f) }
+                .background(Color.Black.copy(alpha = 0.42f))
+                .pointerInput(Unit) { detectTapGestures { state.close() } },
+        )
+        Layout(
+            content = {
+                Box(
+                    Modifier
+                        .graphicsLayer { alpha = ((state.progress.value - 0.3f) / 0.6f).coerceIn(0f, 1f) }
+                        .pointerInput(Unit) { detectTapGestures { } }, // taps inside never close
+                ) { content() }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    val p = state.progress.value
+                    val r = cardRect
+                    val radius = lerp(startCorner, endCorner, p.coerceIn(0f, 1f))
+                    val path = Path().apply { addRoundRect(RoundRect(r, CornerRadius(radius))) }
+                    clipPath(path) {
+                        drawRect(if (state.gone) state.color.copy(alpha = state.color.alpha * p.coerceIn(0f, 1f)) else state.color, r.topLeft, r.size)
+                        this@drawWithContent.drawContent()
+                    }
+                },
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth - 2 * margin.toInt()
+            val maxH = (constraints.maxHeight - top - bottom - 2 * margin).toInt().coerceAtLeast(0)
+            val placeable = measurables.first().measure(Constraints(minWidth = width, maxWidth = width, maxHeight = maxH))
+            val target = Rect(
+                Offset(
+                    margin,
+                    // At most to the bottom edge, at least below the status bar (wins on a tiny window).
+                    state.origin.top.coerceAtMost(constraints.maxHeight - bottom - margin - placeable.height).coerceAtLeast(top + margin),
+                ),
+                Size(width.toFloat(), placeable.height.toFloat()),
+            )
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                val p = state.progress.value
+                val from = if (state.gone || state.origin == Rect.Zero) {
+                    // Deleted (or unknown origin): shrink into the middle of the card.
+                    val c = target.center
+                    Rect(c - Offset(target.width * 0.4f, target.height * 0.4f), c + Offset(target.width * 0.4f, target.height * 0.4f))
+                } else state.origin
+                val r = lerp(from, target, p)
+                cardRect = r
+                placeable.placeRelativeWithLayer(r.left.toInt(), r.top.toInt()) {
+                    if (state.gone) alpha = p.coerceIn(0f, 1f)
+                }
+            }
+        }
+    }
+}

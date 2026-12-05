@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Older widget, hidden from the picker (the "Untitled Notes" widget replaces it); the ones
+     already on a home screen keep working. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_groceries_desc"
+    android:initialLayout="@layout/widget_loading"
+    android:minWidth="40dp"
+    android:minHeight="40dp"
+    android:minResizeWidth="40dp"
+    android:minResizeHeight="40dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:widgetCategory="home_screen"
+    android:updatePeriodMillis="0"
+    android:configure="app.untitlednotes.widget.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable|configuration_optional|hide_from_picker" />

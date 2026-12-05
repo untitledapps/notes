@@ -1,0 +1,14 @@
+package app.untitlednotes.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * The "+" of a widget: the tab (0 notes, 1 tasks, 2 groceries) whose add form opens once the
+ * app shows it. The screen that opens it sets it back to null, last: it is the key of the
+ * effect doing the work, so clearing it earlier would cancel that effect mid-way.
+ */
+object AddRequest {
+    var tab by mutableStateOf<Int?>(null)
+}
