@@ -20,7 +20,7 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 object appVersion {
     const val major = 1
     const val minor = 0
-    const val patch = 0
+    const val patch = 1
 }
 
 android {
