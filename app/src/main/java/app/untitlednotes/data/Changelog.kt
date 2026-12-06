@@ -3,7 +3,10 @@ package app.untitlednotes.data
 import android.content.Context
 
 /** One version of CHANGELOG.md: "## 0.4.0" and its bullet points. */
-data class Release(val version: String, val changes: List<String>)
+data class Release(val version: String, val changes: List<Item>) {
+    /** "- Tasks" and its indented "  - …" points, if any. */
+    data class Item(val text: String, val details: List<String> = emptyList())
+}
 
 /** Whether this opening of the app shows "What's new", per the user's setting. */
 object WhatsNew {
@@ -19,13 +22,13 @@ object Changelog {
         runCatching { context.assets.open("CHANGELOG.md").bufferedReader().use { parse(it.readText()) } }.getOrDefault(emptyList())
 
     /**
-     * "## 0.4.0 (anything)" starts a release; "- text" is a change; indented
-     * lines continue the previous change. Everything else is ignored.
+     * "## 0.4.0 (anything)" starts a release; "- text" is a change; "  - text", indented, is a
+     * point under it; other indented lines continue the line before. Everything else is ignored.
      */
     fun parse(text: String): List<Release> {
         val releases = ArrayList<Release>()
         var version: String? = null
-        val changes = ArrayList<String>()
+        val changes = ArrayList<Release.Item>()
         fun flush() {
             version?.let { releases += Release(it, changes.toList()) }
             changes.clear()
@@ -38,9 +41,16 @@ object Changelog {
                     version = line.removePrefix("## ").substringBefore(" (").trim()
                 }
                 version == null -> Unit
-                line.startsWith("- ") -> changes += line.removePrefix("- ").trim()
-                line.startsWith("  ") && line.isNotBlank() && changes.isNotEmpty() ->
-                    changes[changes.lastIndex] = changes.last() + " " + line.trim()
+                line.startsWith("- ") -> changes += Release.Item(line.removePrefix("- ").trim())
+                line.startsWith("  ") && line.isNotBlank() && changes.isNotEmpty() -> {
+                    val last = changes.last()
+                    val text = line.trim()
+                    changes[changes.lastIndex] = when {
+                        text.startsWith("- ") -> last.copy(details = last.details + text.removePrefix("- ").trim())
+                        last.details.isNotEmpty() -> last.copy(details = last.details.dropLast(1) + (last.details.last() + " " + text))
+                        else -> last.copy(text = last.text + " " + text)
+                    }
+                }
             }
         }
         flush()

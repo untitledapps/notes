@@ -126,11 +126,25 @@ fun WhatsNewSheet(version: String, onDismiss: () -> Unit, onNeverShow: (() -> Un
 }
 
 @Composable
-private fun Change(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp).size(6.dp)) {}
-        Spacer(Modifier.width(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+private fun Change(item: Release.Item, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp).size(6.dp)) {}
+            Spacer(Modifier.width(12.dp))
+            // A change with points under it is their heading: "Tasks", then what's new in them.
+            Text(
+                item.text,
+                style = if (item.details.isEmpty()) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        item.details.forEach { detail ->
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 2.dp, bottom = 2.dp)) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 8.dp).size(4.dp)) {}
+                Spacer(Modifier.width(10.dp))
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
 

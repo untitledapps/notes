@@ -13,6 +13,10 @@ class ChangelogTest {
         - First change.
         - Second change that is long
           and continues here.
+        - Tasks
+          - Steps inside a task.
+          - Dates typed in a quick
+            task.
 
         ## 0.3.2
         - Older fix.
@@ -21,8 +25,15 @@ class ChangelogTest {
     @Test fun `versions and changes are read in order`() {
         val r = Changelog.parse(sample)
         assertEquals(listOf("0.4.0", "0.3.2"), r.map { it.version })
-        assertEquals(listOf("First change.", "Second change that is long and continues here."), r[0].changes)
-        assertEquals(listOf("Older fix."), r[1].changes)
+        assertEquals(
+            listOf(
+                Release.Item("First change."),
+                Release.Item("Second change that is long and continues here."),
+                Release.Item("Tasks", listOf("Steps inside a task.", "Dates typed in a quick task.")),
+            ),
+            r[0].changes,
+        )
+        assertEquals(listOf(Release.Item("Older fix.")), r[1].changes)
     }
 
     @Test fun `the real changelog parses`() {
