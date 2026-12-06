@@ -21,6 +21,8 @@ permissions:
 
 env:
   IMAGE: system-images;android-35;google_apis;x86_64
+  # One place for the virtual device, for the tool that makes it and the emulator that runs it.
+  ANDROID_AVD_HOME: /home/runner/.android/avd
 
 jobs:
   ui-tests:
@@ -44,20 +46,26 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Create the emulator
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           sdkmanager "$IMAGE" > /dev/null
-          echo no | avdmanager create avd --force -n ci -k "$IMAGE" -d pixel_6
+          echo no | avdmanager create avd --force -n ci -k "$IMAGE" -d pixel_6 -p "$ANDROID_AVD_HOME/ci.avd"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
       # Built while the emulator boots.
       - name: Start the emulator
         run: |
           nohup "$ANDROID_HOME/emulator/emulator" -avd ci -no-window -gpu swiftshader_indirect \
             -no-snapshot -noaudio -no-boot-anim -camera-back none > emulator.log 2>&1 &
+          echo $! > emulator.pid
       - name: Build the app and its tests
         run: ./gradlew assembleDebug assembleDebugAndroidTest
       - name: Wait for the emulator
         timeout-minutes: 8
         run: |
-          adb wait-for-device
-          until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 3; done
+          # Stops at once, with its log, if the emulator quits instead of booting.
+          until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+            if ! kill -0 "$(cat emulator.pid)" 2>/dev/null; then cat emulator.log; exit 1; fi
+            sleep 3
+          done
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
