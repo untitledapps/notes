@@ -4,10 +4,16 @@ name: UI tests
 # groceries, links, typed dates. Slower than the build, so it is its own check.
 # The emulator is set up by hand: only GitHub's, verified, android-actions and gradle
 # actions are allowed in this repository.
+# Only on pull requests that touch the app or its build: the text-only ones (README,
+# changelog) skip it. Not again after the merge: main gets the code the pull request tested.
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths:
+      - 'app/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - 'gradle.properties'
+      - '.github/workflows/ui-tests.yml'
   workflow_dispatch:
 
 permissions:
