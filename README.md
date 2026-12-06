@@ -14,17 +14,8 @@
 <a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/download-dark.svg" /><img src="docs/badges/download-light.svg" alt="Download the APK" height="52" /></picture></a>&nbsp;
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/untitledapps/notes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/obtainium-dark.svg" /><img src="docs/badges/obtainium-light.svg" alt="Get it on Obtainium" height="52" /></picture></a>
 
-<sub>Android 12 or later · Updates install over the previous version and keep your data</sub>
-
 [Features](#features) · [On purpose](#on-purpose) · [Privacy](#privacy) · [FAQ](#faq)
 
-<br />
-
-<img src="docs/demo.gif" alt="Checking off groceries and tasks in Untitled Notes" width="300" />
-
-</div>
-
-&nbsp;
 
 An Android app for the small lists of everyday life. Everything stays on your phone.
 
@@ -149,9 +140,7 @@ To build it or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
 <div align="center">
   <a href="https://github.com/untitledapps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mark-dark.png" /><img src="docs/mark-light.png" alt="untitled" width="36" /></picture></a>
   <br />
-  <sub><b>Untitled, on purpose.</b></sub>
-  <br />
-  <sub>Made with 💜 by <a href="https://github.com/Lythedd">Lythed</a>* · <a href="CHANGELOG.md">What's new</a></sub>
+  <sub>Made with 💜 by <a href="https://github.com/Lythedd">Lythed</a>*</sub>
   <br />
   <sub><sub>* Human ideas, AI code.</sub></sub>
 </div>
