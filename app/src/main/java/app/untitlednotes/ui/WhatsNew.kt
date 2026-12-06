@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.untitlednotes.R
 import app.untitlednotes.data.Changelog
@@ -82,9 +83,9 @@ fun WhatsNewSheet(version: String, onDismiss: () -> Unit, onNeverShow: (() -> Un
                 }
                 Spacer(Modifier.width(16.dp))
                 Column {
-                    Text("Untitled Notes", style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
                     Text(
-                        "What's new in ${current?.version ?: version}",
+                        stringResource(R.string.whats_new_in, current?.version ?: version),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -92,7 +93,7 @@ fun WhatsNewSheet(version: String, onDismiss: () -> Unit, onNeverShow: (() -> Un
             }
             Spacer(Modifier.height(20.dp))
             current?.changes?.forEachIndexed { i, change -> Change(change, Modifier.enterStagger(i + 1)) }
-                ?: Text("No notes for this version.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ?: Text(stringResource(R.string.no_notes_for_version), color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             if (older.isNotEmpty()) {
                 val rotation by animateFloatAsState(if (showOlder) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "older")
@@ -105,7 +106,7 @@ fun WhatsNewSheet(version: String, onDismiss: () -> Unit, onNeverShow: (() -> Un
                         .padding(vertical = 10.dp, horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Earlier versions", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    Text(stringResource(R.string.earlier_versions), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                     Icon(Icons.Rounded.ExpandMore, null, Modifier.rotate(rotation))
                 }
                 AnimatedVisibility(showOlder) {
@@ -115,21 +116,35 @@ fun WhatsNewSheet(version: String, onDismiss: () -> Unit, onNeverShow: (() -> Un
 
             Row(Modifier.fillMaxWidth().padding(top = 20.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                 if (onNeverShow != null) {
-                    TextButton(onClick = { close { onNeverShow() } }) { Text("Don't show at launch") }
+                    TextButton(onClick = { close { onNeverShow() } }) { Text(stringResource(R.string.dont_show_at_launch)) }
                     Spacer(Modifier.width(8.dp))
                 }
-                Button(onClick = { close(onDismiss) }) { Text("Got it") }
+                Button(onClick = { close(onDismiss) }) { Text(stringResource(R.string.got_it)) }
             }
         }
     }
 }
 
 @Composable
-private fun Change(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp).size(6.dp)) {}
-        Spacer(Modifier.width(12.dp))
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+private fun Change(item: Release.Item, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp).size(6.dp)) {}
+            Spacer(Modifier.width(12.dp))
+            // A change with points under it is their heading: "Tasks", then what's new in them.
+            Text(
+                item.text,
+                style = if (item.details.isEmpty()) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        item.details.forEach { detail ->
+            Row(Modifier.fillMaxWidth().padding(start = 18.dp, top = 2.dp, bottom = 2.dp)) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(top = 8.dp).size(4.dp)) {}
+                Spacer(Modifier.width(10.dp))
+                Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
 

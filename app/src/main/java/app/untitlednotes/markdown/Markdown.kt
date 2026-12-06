@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.ParagraphStyle
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextIndent
@@ -94,6 +95,8 @@ object Markdown {
         val indents = ArrayList<Triple<Int, Int, TextIndent>>() // original line start, end, indent
         val muted = SpanStyle(color = c.muted)
         val boxSources = HashMap<Int, Boolean>() // edit start -> checked
+        val links = ArrayList<Triple<String, Int, Int>>() // target, original start, end
+        val linkStyle = SpanStyle(color = c.accent, textDecoration = TextDecoration.Underline)
 
         val lineEnds = ArrayList<Int>()
         var start = 0
@@ -164,7 +167,17 @@ object Markdown {
                 } else {
                     edits += Edit(s, ls); edits += Edit(le, e)
                 }
-                spans += Triple(SpanStyle(color = c.accent, textDecoration = TextDecoration.Underline), ls, le)
+                spans += Triple(linkStyle, ls, le)
+                links += Triple(Links.href(m.groupValues[2]), ls, le)
+            }
+            // Bare addresses (https://…, www.…): tappable as they are.
+            for ((range, url) in Links.bareLinks(content)) {
+                if (range.any { taken[it] }) continue
+                range.forEach { taken[it] = true }
+                val s = contentStart + range.first
+                val e = contentStart + range.last + 1
+                spans += Triple(linkStyle, s, e)
+                links += Triple(url, s, e)
             }
             inline(code, SpanStyle(fontFamily = FontFamily.Monospace, background = c.codeBackground, fontSize = 0.92.em), 1)
             inline(bold, SpanStyle(fontWeight = FontWeight.Bold), 2)
@@ -233,6 +246,12 @@ object Markdown {
                 if (b > a) addStyle(style, a, b)
             }
             for ((style, s, en) in outSpans) addStyle(style, s, en)
+            // Tappable where the text is only shown (cards, previews); a text field ignores them.
+            for ((url, s, en) in links) {
+                val a = o2t[s.coerceIn(0, n)]
+                val b = o2t[en.coerceIn(0, n)]
+                if (b > a) addLink(LinkAnnotation.Url(url), a, b)
+            }
             for ((s, en, indent) in indents) {
                 val a = o2t[s.coerceIn(0, n)]
                 // The paragraph ends with the zero-width stand-in of its line break (see below).

@@ -1,5 +1,14 @@
 package app.untitlednotes.ui.groceries
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.animation.animateContentSize
+import androidx.compose.ui.text.style.TextOverflow
+import app.untitlednotes.data.Quantity
+import app.untitlednotes.markdown.Links
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.drawBehind
@@ -7,6 +16,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.toShape
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.expandHorizontally
+import app.untitlednotes.R
 import app.untitlednotes.ui.components.popOut
 import app.untitlednotes.ui.components.popIn
 import androidx.compose.runtime.snapshotFlow
@@ -137,7 +147,6 @@ import kotlin.math.absoluteValue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
-import app.untitlednotes.data.itemsToBuy
 import app.untitlednotes.data.matches
 import app.untitlednotes.ui.AddRequest
 
@@ -202,15 +211,15 @@ fun GroceriesScreen(
             val left = vm.groceries.count { !it.checked }
             val total = vm.groceries.size
             BigTitle(
-                "Groceries",
+                stringResource(R.string.tab_groceries),
                 Modifier.padding(top = statusBarTop()).padding(horizontal = 16.dp),
-                subtitle = if (total == 0) "No items yet" else if (left == 0) "Nothing to buy" else itemsToBuy(left),
+                subtitle = if (total == 0) stringResource(R.string.no_items) else if (left == 0) stringResource(R.string.nothing_to_buy) else pluralStringResource(R.plurals.items_to_buy, left, left),
                 progress = total.takeIf { it > 0 }?.let { (total - left).toFloat() / it },
             ) {
                 if (stores.isNotEmpty()) IconButton(onClick = { searching = !searching }) {
-                    IconSwap(searching) { if (it) Icon(Icons.Rounded.Close, "Close search") else Icon(Icons.Rounded.Search, "Search every store") }
+                    IconSwap(searching) { if (it) Icon(Icons.Rounded.Close, stringResource(R.string.close_search)) else Icon(Icons.Rounded.Search, stringResource(R.string.search_every_store)) }
                 }
-                IconButton(onClick = onStores) { Icon(Icons.Outlined.Storefront, "Manage stores") }
+                IconButton(onClick = onStores) { Icon(Icons.Outlined.Storefront, stringResource(R.string.manage_stores)) }
             }
             if (searching && stores.isNotEmpty()) {
                 GrocerySearch(vm, stores, onClose = { searching = false }) { i ->
@@ -223,25 +232,30 @@ fun GroceriesScreen(
                 // Names the first store right here, then the list is ready for items
                 // (aisles and color stay in Manage stores).
                 var naming by rememberSaveable { mutableStateOf(false) }
-                EmptyState(Icons.Outlined.Storefront, "No stores yet")
+                EmptyState(Icons.Outlined.Storefront, stringResource(R.string.no_stores))
                 Button(onClick = { naming = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Icon(Icons.Rounded.Add, null)
-                    Text("Create a store", Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.create_store), Modifier.padding(start = 8.dp))
                 }
-                if (naming) NameDialog("New store", "", onDismiss = { naming = false }) { name ->
+                if (naming) NameDialog(stringResource(R.string.new_store), "", onDismiss = { naming = false }) { name ->
                     naming = false
                     vm.addStore(name)
                 }
                 return@Column
             }
             // Store tabs: rounded pills, the selected one filled with the store color.
-            // The row scrolls itself to the selected store. (Not bringIntoView: that request
-            // also bubbled up to the tab pager and jumped the whole app to Groceries.)
+            // The row glides to center the selected store, as far as its ends allow. (Not
+            // bringIntoView: that request also bubbled up to the tab pager and jumped the whole
+            // app to Groceries.)
             val tabs = rememberLazyListState()
             LaunchedEffect(pager.currentPage) {
-                if (tabs.layoutInfo.visibleItemsInfo.none { it.index == pager.currentPage && it.offset >= 0 && it.offset + it.size <= tabs.layoutInfo.viewportEndOffset }) {
-                    tabs.animateScrollToItem((pager.currentPage - 1).coerceAtLeast(0))
-                }
+                val page = pager.currentPage
+                // Off screen: bring it in first, then center it.
+                if (tabs.layoutInfo.visibleItemsInfo.none { it.index == page }) tabs.scrollToItem(page)
+                val info = tabs.layoutInfo
+                val item = info.visibleItemsInfo.firstOrNull { it.index == page } ?: return@LaunchedEffect
+                val center = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                tabs.animateScrollBy((item.offset + item.size / 2 - center).toFloat(), spring(dampingRatio = 0.9f, stiffness = 300f))
             }
             LazyRow(
                 state = tabs,
@@ -283,7 +297,7 @@ fun GroceriesScreen(
         }
         if (stores.isNotEmpty() && !searching) {
             AddFab(
-                "Add item",
+                stringResource(R.string.add_item),
                 open = peek?.key == FAB_KEY,
                 onClick = {
                     val store = stores[pager.currentPage.coerceAtMost(stores.lastIndex)]
@@ -301,6 +315,7 @@ private fun StoreList(vm: AppViewModel, store: Store, modifier: Modifier = Modif
     val items = vm.groceriesOf(store.id)
     val toBuy = items.filterNot { it.checked }
     val inCart = items.filter { it.checked }.sortedByDescending { it.checkedAt }
+    val otherAisle = stringResource(R.string.other_aisle)
     val entrance = rememberEntrance()
 
     LazyColumn(
@@ -308,7 +323,7 @@ private fun StoreList(vm: AppViewModel, store: Store, modifier: Modifier = Modif
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = LocalBottomChrome.current.listPadding + 96.dp),
     ) {
         if (items.isEmpty()) {
-            item(key = "empty") { EmptyState(Icons.Outlined.ShoppingCart, "List is empty") }
+            item(key = "empty") { EmptyState(Icons.Outlined.ShoppingCart, stringResource(R.string.list_empty)) }
         }
         var index = 0
         if (store.usesAisles) {
@@ -317,7 +332,7 @@ private fun StoreList(vm: AppViewModel, store: Store, modifier: Modifier = Modif
                 byAisle[aisle.id]?.let { group(it, "a-${aisle.id}", aisle.name, aisle.accent, vm, store, index, entrance); index += it.size + 1 }
             }
             (toBuy.filter { item -> store.aisles.none { it.id == item.aisleId } }).takeIf { it.isNotEmpty() }
-                ?.let { group(it, "a-none", "Other", Accent.None, vm, store, index, entrance) }
+                ?.let { group(it, "a-none", otherAisle, Accent.None, vm, store, index, entrance) }
         } else if (toBuy.isNotEmpty()) {
             group(toBuy, "all", null, Accent.None, vm, store, 0, entrance)
         }
@@ -326,15 +341,15 @@ private fun StoreList(vm: AppViewModel, store: Store, modifier: Modifier = Modif
                 // Same Clear as completed tasks: the button arms, then the shredder takes the cart.
                 val blast = LocalBlast.current
                 val paper = store.accent.colors()
-                SectionHeader("In cart · ${inCart.size}", Modifier.animateItem()) {
+                SectionHeader(stringResource(R.string.in_cart_count, inCart.size), Modifier.animateItem()) {
                     ConfirmDeleteButton(
-                        label = "Clear",
-                        armedLabel = "Tap again to clear",
+                        label = stringResource(R.string.clear),
+                        armedLabel = stringResource(R.string.tap_again_to_clear),
                         requireConfirm = false,
                         onConfirm = {
                             val removed = vm.clearChecked(store.id)
                             blast?.show(
-                                if (removed.size == 1) "1 item cleared" else "${removed.size} items cleared",
+                                blast.resources.getQuantityString(R.plurals.items_cleared, removed.size, removed.size),
                                 removed.joinToString(", ") { it.name },
                                 onUndo = { vm.restoreGroceries(removed) },
                                 paper = if (store.accent.isNone) null else paper.container,
@@ -415,8 +430,8 @@ private fun GroceryRow(item: GroceryItem, index: Int, count: Int, vm: AppViewMod
                 .graphicsLayer { this.alpha = alpha },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Checkbox(checked = shownChecked, onCheckedChange = { toggle() })
-            StrikeText(item.name, shownChecked, MaterialTheme.typography.bodyLarge, Modifier.weight(1f).padding(vertical = 14.dp))
+            Checkbox(checked = shownChecked, onCheckedChange = { toggle() }, Modifier.semantics { contentDescription = item.name })
+            StrikeText(Links.linkify(item.name, MaterialTheme.colorScheme.primary), shownChecked, MaterialTheme.typography.bodyLarge, Modifier.weight(1f).padding(vertical = 14.dp))
             if (item.quantity.isNotBlank()) {
                 Spacer(Modifier.width(8.dp))
                 QuantityPill(item.quantity)
@@ -436,6 +451,9 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val accent = store.accent.colors()
+    // "2 kg pommes": the quantity typed with the name shows in the stepper before adding.
+    val typed = remember(name) { Quantity.parse(name) }
+    val shownQty = quantity.ifBlank { typed.quantity }
 
     fun add() {
         if (name.isBlank()) return
@@ -447,44 +465,49 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
     }
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Add to ${store.name}", style = MaterialTheme.typography.titleLarge, color = accent.strong)
+        // The suggestions come and go as you type: the card grows and shrinks smoothly.
+        Column(
+            Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.add_to_store, store.name), style = MaterialTheme.typography.titleLarge, color = accent.strong)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(name, { name = it }, Modifier.weight(1f).focusRequester(focus), placeholder = { Text("Item") }, singleLine = true)
+                OutlinedTextField(name, { name = it }, Modifier.weight(1f).focusRequester(focus), placeholder = { Text(stringResource(R.string.item)) }, singleLine = true)
                 // Small stepper like the item card's; tap the number to type a unit ("500 g").
                 AnimatedContent(typing, label = "qtyMode") { edit ->
                     if (edit) {
                         val qtyFocus = remember { FocusRequester() }
                         LaunchedEffect(Unit) { qtyFocus.requestFocus() }
                         OutlinedTextField(
-                            quantity, { quantity = it },
+                            shownQty, { quantity = it },
                             Modifier.width(120.dp).focusRequester(qtyFocus),
                             placeholder = { Text("500 g") }, singleLine = true,
                         )
                     } else {
-                        QtyStepper(quantity, { quantity = it }, accent.strong, onTapValue = { typing = true })
+                        QtyStepper(shownQty, { quantity = it }, accent.strong, onTapValue = { typing = true })
                     }
                 }
             }
-            val suggestions = vm.suggestions(store.id, name)
+            // One line that scrolls sideways: a long name never squeezes the others (or the card).
+            val suggestions = vm.suggestions(store.id, typed.name)
             if (suggestions.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     suggestions.forEach { s ->
                         SuggestionChip(
-                            onClick = { name = s.name; aisleId = s.aisleId; if (quantity.isBlank()) quantity = s.quantity },
-                            label = { Text(s.name) },
+                            onClick = { quantity = shownQty.ifBlank { s.quantity }; name = s.name; aisleId = s.aisleId },
+                            label = { Text(s.name, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 220.dp)) },
                         )
                     }
                 }
             }
             if (store.usesAisles) {
-                Text("Aisle", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.aisle), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AisleChips(store, aisleId) { aisleId = it }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClose) { Text("Done") }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.done)) }
                 Spacer(Modifier.width(8.dp))
-                Button(onClick = ::add, enabled = name.isNotBlank()) { Text("Add") }
+                Button(onClick = ::add, enabled = name.isNotBlank()) { Text(stringResource(R.string.add)) }
             }
         }
     }
@@ -494,7 +517,7 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
 @Composable
 private fun QuantityPill(quantity: String) {
     Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-        Text(quantity, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+        Text(Quantity.label(quantity), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
     }
 }
 
@@ -554,7 +577,7 @@ private fun QtyStepper(
     val button = if (large) 52.dp else 40.dp
     Row(verticalAlignment = Alignment.CenterVertically, modifier = if (large) Modifier.fillMaxWidth() else Modifier) {
         FilledTonalIconButton(onClick = { haptic(HapticFeedbackType.SegmentTick); onChange(bump(qty, -1)) }, modifier = Modifier.size(button)) {
-            Icon(Icons.Rounded.Remove, "Less")
+            Icon(Icons.Rounded.Remove, stringResource(R.string.less))
         }
         AnimatedContent(
             qty,
@@ -563,7 +586,7 @@ private fun QtyStepper(
                 (slideInVertically { if (up) it else -it } + fadeIn()) togetherWith (slideOutVertically { if (up) -it else it } + fadeOut())
             },
             modifier = (if (large) Modifier.weight(1f) else Modifier.widthIn(min = 44.dp))
-                .then(if (onTapValue != null) Modifier.clip(CircleShape).clickable(onClickLabel = "Type a quantity", onClick = onTapValue) else Modifier),
+                .then(if (onTapValue != null) Modifier.clip(CircleShape).clickable(onClickLabel = stringResource(R.string.type_quantity), onClick = onTapValue) else Modifier),
             contentAlignment = Alignment.Center,
             label = "qty",
         ) { q ->
@@ -577,7 +600,7 @@ private fun QtyStepper(
             )
         }
         FilledTonalIconButton(onClick = { haptic(HapticFeedbackType.SegmentTick); onChange(bump(qty, 1)) }, modifier = Modifier.size(button)) {
-            Icon(Icons.Rounded.Add, "More")
+            Icon(Icons.Rounded.Add, stringResource(R.string.more))
         }
     }
 }
@@ -607,7 +630,7 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
             QtyStepper(qty, ::setQty, accent.strong, large = true)
             OutlinedTextField(
                 qty, { setQty(it) },
-                label = { Text("Quantity") },
+                label = { Text(stringResource(R.string.quantity)) },
                 placeholder = { Text("e.g. 6, 500 g, 2 L") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
@@ -621,13 +644,13 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) {
                     Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(18.dp))
-                    Text("Delete", Modifier.padding(start = 8.dp))
+                    Text(stringResource(R.string.delete), Modifier.padding(start = 8.dp))
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { vm.toggleGrocery(id); peek.close() }) {
-                    Text(if (item.checked) "Back to list" else "In cart")
+                    Text(if (item.checked) stringResource(R.string.back_to_list) else stringResource(R.string.in_cart))
                 }
-                Button(onClick = { haptic(HapticFeedbackType.Confirm); peek.close() }) { Text("Done") }
+                Button(onClick = { haptic(HapticFeedbackType.Confirm); peek.close() }) { Text(stringResource(R.string.done)) }
             }
         }
     }
@@ -696,7 +719,7 @@ private fun StoreTab(store: Store, done: Int, total: Int, selected: Boolean, onC
                             .background(ink),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Rounded.Check, "List done", Modifier.size(13.dp), tint = if (store.accent.isNone) scheme.onPrimary else c.container)
+                        Icon(Icons.Rounded.Check, stringResource(R.string.list_done), Modifier.size(13.dp), tint = if (store.accent.isNone) scheme.onPrimary else c.container)
                     }
                 }
             }
@@ -722,7 +745,7 @@ private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, onClose: () -> 
         OutlinedTextField(
             query, { query = it },
             Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(focus),
-            placeholder = { Text("Search every store") },
+            placeholder = { Text(stringResource(R.string.search_every_store)) },
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             singleLine = true,
             shape = CircleShape,
@@ -730,7 +753,7 @@ private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, onClose: () -> 
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 120.dp)) {
             if (q.isNotEmpty() && results.isEmpty()) item(key = "none") {
                 Text(
-                    "Nothing called \"${query.trim()}\" in your stores",
+                    stringResource(R.string.nothing_called, query.trim()),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -751,8 +774,8 @@ private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, onClose: () -> 
                             haptic(if (item.checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                             Sounds.play(if (item.checked) Sounds.Effect.ItemUncheck else Sounds.Effect.ItemCheck)
                             vm.toggleGrocery(item.id)
-                        })
-                        StrikeText(item.name, item.checked, MaterialTheme.typography.bodyLarge, Modifier.weight(1f).padding(vertical = 14.dp))
+                        }, Modifier.semantics { contentDescription = item.name })
+                        StrikeText(Links.linkify(item.name, MaterialTheme.colorScheme.primary), item.checked, MaterialTheme.typography.bodyLarge, Modifier.weight(1f).padding(vertical = 14.dp))
                         if (item.quantity.isNotBlank()) {
                             Spacer(Modifier.width(8.dp))
                             QuantityPill(item.quantity)

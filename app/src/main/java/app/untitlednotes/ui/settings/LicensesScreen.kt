@@ -7,8 +7,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import app.untitlednotes.R
 
 private const val APACHE = "https://www.apache.org/licenses/LICENSE-2.0"
 private const val MIT = "https://opensource.org/license/mit"
@@ -32,17 +34,18 @@ private val libraries = listOf(
 @Composable
 fun LicensesScreen(onBack: () -> Unit) {
     val context = LocalContext.current
-    SettingsPage("Open source licenses", onBack) {
+    val librariesTitle = stringResource(R.string.libraries)
+    SettingsPage(stringResource(R.string.open_source_licenses), onBack) {
         item(key = "intro") {
             Text(
-                "Untitled Notes is free software under the GPL-3.0. It uses these libraries; tap one to read its license.",
+                stringResource(R.string.licenses_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 12.dp),
             )
         }
         settingsGroup(
-            "Libraries",
+            librariesTitle,
             *libraries.map { lib ->
                 @Composable {
                     NavRow(lib.name, "${lib.author} · ${lib.license}") {

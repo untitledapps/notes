@@ -1,5 +1,6 @@
 package app.untitlednotes
 
+import app.untitlednotes.system.NoteLock
 import app.untitlednotes.ui.AddRequest
 import android.content.Intent
 import android.os.Bundle
@@ -7,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.untitlednotes.system.Notifications
+import app.untitlednotes.system.Shortcuts
 import app.untitlednotes.data.WhatsNew
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -66,6 +68,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        // Shortcut labels follow the app's language, which can change while the app is away.
+        Shortcuts.update(this, store.settings)
         if (app.isNewOpening(System.currentTimeMillis()) && WhatsNew.shouldShow(store.settings, app.versionName)) {
             whatsNewRequested = true
         }
@@ -74,6 +78,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         app.wentToBackground(System.currentTimeMillis())
+        NoteLock.relock()
         // Never lose the last keystrokes when the app goes to the background.
         store.flush()
     }

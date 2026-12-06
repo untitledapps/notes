@@ -47,10 +47,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.graphics.shapes.Morph
+import app.untitlednotes.R
 import app.untitlednotes.system.Sounds
 import app.untitlednotes.ui.components.PredictiveBackPage
 import app.untitlednotes.ui.components.rememberHaptics
@@ -326,7 +328,7 @@ fun EggScreen(version: String, onBack: () -> Unit) {
                 exit = fadeOut(tween(200)),
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Untitled Notes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = scheme.onSurface)
+                    Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = scheme.onSurface)
                     Spacer(Modifier.height(8.dp))
                     Surface(shape = CircleShape, color = scheme.secondaryContainer, contentColor = scheme.onSecondaryContainer) {
                         Text(version, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))

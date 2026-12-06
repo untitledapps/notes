@@ -2,6 +2,8 @@ package app.untitlednotes.widget
 
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import app.untitlednotes.ui.settings.SettingRow
 import app.untitlednotes.ui.settings.SwitchRow
 import app.untitlednotes.ui.settings.ChoiceRow
@@ -115,35 +117,37 @@ class WidgetConfigActivity : ComponentActivity() {
                 }
 
                 // Same page, cards and rows as the app's settings.
+                val contentTitle = stringResource(R.string.widget_content)
+                val lookTitle = stringResource(R.string.widget_look)
                 SettingsPage(
-                    "Widget", onBack = ::finish,
+                    stringResource(R.string.widget), onBack = ::finish,
                     floating = {
                         ExtendedFloatingActionButton(
                             onClick = { save() },
                             icon = { Icon(Icons.Rounded.Check, null) },
-                            text = { Text("Save") },
+                            text = { Text(stringResource(R.string.save)) },
                         )
                     },
                 ) {
                     // What it shows, then the options of that content.
                     settingsGroup(
-                        "Content",
+                        contentTitle,
                         *buildList<@Composable () -> Unit> {
                             add {
-                                ChoiceRow("Shows", WidgetType.entries, content, { it.title }) { content = it }
+                                ChoiceRow(stringResource(R.string.widget_shows), WidgetType.entries, content, { stringResource(it.title) }) { content = it }
                             }
                             if (!content.isOn(store)) add {
-                                SettingRow("${content.title} is turned off", "Turn it on in Settings to fill this widget")
+                                SettingRow(stringResource(R.string.module_is_off, stringResource(content.title)), stringResource(R.string.module_is_off_help))
                             }
                             when (content) {
                                 WidgetType.Tasks -> {
-                                    add { SwitchRow("Show labels", checked = showLabels) { showLabels = it } }
-                                    add { SwitchRow("Show task notes", checked = showNotes) { showNotes = it } }
+                                    add { SwitchRow(stringResource(R.string.show_labels), checked = showLabels) { showLabels = it } }
+                                    add { SwitchRow(stringResource(R.string.show_task_notes), checked = showNotes) { showNotes = it } }
                                 }
                                 WidgetType.Groceries -> {}
                                 WidgetType.Note -> if (store.notes.isNotEmpty()) add {
                                     Choices(
-                                        store.notes.sortedByDescending { it.favorite }.map { n -> n.id to n.headline().ifBlank { "Untitled" } },
+                                        store.notes.sortedByDescending { it.favorite }.map { n -> n.id to n.headline().ifBlank { stringResource(R.string.untitled) } },
                                         noteId,
                                         favorites = store.notes.filter { it.favorite }.map { it.id }.toSet(),
                                     ) { noteId = it }
@@ -152,32 +156,35 @@ class WidgetConfigActivity : ComponentActivity() {
                         }.toTypedArray(),
                     )
                     settingsGroup(
-                        "Look",
-                        { ChoiceRow("Theme", listOf("system", "light", "dark"), theme, { it.replaceFirstChar(Char::uppercase) }) { theme = it } },
+                        lookTitle,
+                        { ChoiceRow(stringResource(R.string.theme), listOf("system", "light", "dark"), theme, { stringResource(when (it) { "light" -> R.string.theme_light; "dark" -> R.string.theme_dark; else -> R.string.theme_system }) }) { theme = it } },
                         {
                             SliderRow(
-                                "Background opacity",
+                                stringResource(R.string.background_opacity),
                                 value = opacity,
                                 range = 0.3f..1f,
                                 steps = 6,
                                 label = { "${(it * 100).roundToInt()}%" },
                             ) { opacity = it }
                         },
-                        { ChoiceRow("Text size", listOf("small", "normal", "large"), textSize, { it.replaceFirstChar(Char::uppercase) }) { textSize = it } },
-                        { SwitchRow("Header", checked = showHeader) { showHeader = it } },
+                        { ChoiceRow(stringResource(R.string.text_size), listOf("small", "normal", "large"), textSize, { stringResource(when (it) { "small" -> R.string.text_small; "large" -> R.string.text_large; else -> R.string.text_normal }) }) { textSize = it } },
+                        { SwitchRow(stringResource(R.string.widget_header), checked = showHeader) { showHeader = it } },
                         {
                             // Plain, or tinted in the app's color (a note can also take its own),
                             // each choice with a dot of its color.
                             val scheme = MaterialTheme.colorScheme
                             val noteAccent = store.notes.firstOrNull { it.id == noteId }?.accent
                             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
-                                Text("Background", style = MaterialTheme.typography.bodyLarge)
+                                Text(stringResource(R.string.background), style = MaterialTheme.typography.bodyLarge)
                                 Spacer(Modifier.height(12.dp))
+                                val bgPlain = stringResource(R.string.bg_plain)
+                                val bgNote = stringResource(R.string.bg_note)
+                                val bgApp = stringResource(R.string.bg_app)
                                 BackgroundSegments(
                                     buildList {
-                                        add(Triple("none", "Plain", scheme.surfaceContainerHigh))
-                                        if (content == WidgetType.Note) add(Triple("note", "Note", noteAccent?.takeUnless { it.isNone }?.swatch() ?: scheme.surfaceContainerHigh))
-                                        add(Triple("app", "App", scheme.primaryContainer))
+                                        add(Triple("none", bgPlain, scheme.surfaceContainerHigh))
+                                        if (content == WidgetType.Note) add(Triple("note", bgNote, noteAccent?.takeUnless { it.isNone }?.swatch() ?: scheme.surfaceContainerHigh))
+                                        add(Triple("app", bgApp, scheme.primaryContainer))
                                     },
                                     when {
                                         !tinted -> "none"
@@ -227,7 +234,7 @@ private fun Choices(options: List<Pair<Long, String>>, selected: Long, favorites
             ) {
                 RadioButton(selected = selected == id, onClick = null)
                 Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 12.dp).weight(1f))
-                if (id in favorites) Icon(Icons.Rounded.Star, "Favorite", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                if (id in favorites) Icon(Icons.Rounded.Star, stringResource(R.string.favorite), Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
             }
         }
     }

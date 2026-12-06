@@ -1,5 +1,10 @@
 package app.untitlednotes.ui.settings
 
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import app.untitlednotes.R
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,6 +81,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.untitlednotes.ui.components.PredictiveBackPage
 import app.untitlednotes.ui.components.followBounce
@@ -105,7 +111,7 @@ fun SettingsPage(
             Column {
                 TopAppBar(
                     title = { Text(title) },
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = actions,
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = MaterialTheme.colorScheme.surface,
@@ -192,7 +198,7 @@ class SettingsSections(open: List<String>) {
                     }
                     Spacer(Modifier.width(16.dp))
                     Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Icon(Icons.Rounded.ExpandMore, if (expanded) "Collapse" else "Expand", Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Icons.Rounded.ExpandMore, if (expanded) stringResource(R.string.collapse) else stringResource(R.string.expand), Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }
@@ -279,6 +285,7 @@ fun DisabledWhen(off: Boolean, content: @Composable () -> Unit) {
 fun HelpTitle(title: String, help: String?, modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.onSurface) {
     var open by rememberSaveable(title) { mutableStateOf(false) }
     val haptic = rememberHaptics()
+    val aboutTitle = stringResource(R.string.about_setting, title)
     Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, color = color, modifier = Modifier.weight(1f, fill = false))
@@ -288,10 +295,11 @@ fun HelpTitle(title: String, help: String?, modifier: Modifier = Modifier, color
                         .padding(start = 4.dp)
                         .size(32.dp)
                         .clip(CircleShape)
-                        .clickable(onClickLabel = if (open) "Hide explanation" else "Explain") {
+                        .clickable(onClickLabel = if (open) stringResource(R.string.hide_explanation) else stringResource(R.string.explain), role = Role.Button) {
                             haptic(HapticFeedbackType.SegmentTick)
                             open = !open
-                        },
+                        }
+                        .semantics { contentDescription = aboutTitle },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -323,12 +331,20 @@ fun SettingRow(
     enabled: Boolean = true,
     help: String? = null,
     onClick: (() -> Unit)? = null,
+    /** Set for rows ending in a switch: the whole row is then read and toggled as that switch. */
+    checked: Boolean? = null,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                when {
+                    onClick == null || !enabled -> Modifier
+                    checked != null -> Modifier.toggleable(checked, role = Role.Switch) { onClick() }
+                    else -> Modifier.clickable(onClick = onClick)
+                },
+            )
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -350,8 +366,8 @@ fun SettingRow(
 fun SwitchRow(title: String, subtitle: String? = null, checked: Boolean, enabled: Boolean = true, help: String? = null, onChange: (Boolean) -> Unit) {
     val haptic = rememberHaptics()
     val set = { v: Boolean -> haptic(if (v) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); onChange(v) }
-    SettingRow(title, subtitle, enabled, help, onClick = { set(!checked) }) {
-        Switch(checked = checked, onCheckedChange = set, enabled = enabled)
+    SettingRow(title, subtitle, enabled, help, onClick = { set(!checked) }, checked = checked) {
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -365,7 +381,7 @@ fun NavRow(title: String, subtitle: String? = null, enabled: Boolean = true, onC
 /** Title on top, segmented choices below (for 2 to 4 options). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> String, help: String? = null, onSelect: (T) -> Unit) {
+fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: @Composable (T) -> String, help: String? = null, onSelect: (T) -> Unit) {
     val haptic = rememberHaptics()
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
         HelpTitle(title, help)
@@ -375,7 +391,7 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: (T) -> St
                     selected = option == selected,
                     onClick = { haptic(HapticFeedbackType.SegmentTick); onSelect(option) },
                     shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text(label(option), maxLines = 1) }
+                ) { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
     }
@@ -390,7 +406,7 @@ fun SliderRow(
     range: ClosedFloatingPointRange<Float> = 0f..1f,
     /** Number of stops between the ends (0 = continuous). */
     steps: Int = 0,
-    label: (Float) -> String,
+    label: @Composable (Float) -> String,
     onRelease: () -> Unit = {},
     onChange: (Float) -> Unit,
 ) {

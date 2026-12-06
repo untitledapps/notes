@@ -1,5 +1,8 @@
 package app.untitlednotes.data
 
+import android.content.res.Resources
+import androidx.annotation.StringRes
+import app.untitlednotes.R
 import app.untitlednotes.ui.theme.Accent
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
@@ -28,6 +31,8 @@ data class Note(
     val tags: List<String> = emptyList(),
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = createdAt,
+    /** Shows its title only until unlocked with the fingerprint or the phone's PIN (see NoteLock). */
+    val locked: Boolean = false,
 ) {
     val isBlank: Boolean get() = title.isBlank() && body.isBlank()
 }
@@ -46,7 +51,22 @@ data class TaskItem(
     val completedAt: Long? = null,
     /** Labels; the list groups tasks by their first one. */
     val tags: List<String> = emptyList(),
+    /** Comes back after being checked off (needs a [reminder]); see [Repeat]. */
+    val repeat: Repeat? = null,
+    /** A small checklist inside the task. Checking them all doesn't complete it. */
+    val steps: List<Step> = emptyList(),
 )
+
+/** A step of a task. Ids are only unique within their task. */
+@Serializable
+data class Step(val id: Long, val text: String, val done: Boolean = false)
+
+/** The task with a new step at the end. */
+fun TaskItem.withStep(text: String): TaskItem =
+    copy(steps = steps + Step((steps.maxOfOrNull { it.id } ?: 0) + 1, text.trim()))
+
+fun TaskItem.updateStep(id: Long, transform: (Step) -> Step): TaskItem =
+    copy(steps = steps.map { if (it.id == id) transform(it) else it })
 
 @Serializable
 data class Aisle(val id: Long, val name: String, val accent: Accent = Accent.None)
@@ -93,11 +113,11 @@ data class TrashedNote(val note: Note, val deletedAt: Long)
 data class TrashedTask(val task: TaskItem, val deletedAt: Long)
 
 /** "1 task left", "3 tasks left": the count shown in the app, widgets and notification. */
-fun tasksLeft(count: Int): String = if (count == 1) "1 Task left" else "$count Tasks left"
+fun Resources.tasksLeft(count: Int): String = getQuantityString(R.plurals.tasks_left, count, count)
 
-fun itemsToBuy(count: Int): String = if (count == 1) "1 Item to buy" else "$count Items to buy"
+fun Resources.itemsToBuy(count: Int): String = getQuantityString(R.plurals.items_to_buy, count, count)
 
-fun notesCount(count: Int): String = if (count == 1) "1 Note" else "$count Notes"
+fun Resources.notesCount(count: Int): String = getQuantityString(R.plurals.notes_count, count, count)
 
 object LocalDateTimeSerializer : KSerializer<LocalDateTime> {
     override val descriptor = PrimitiveSerialDescriptor("LocalDateTime", PrimitiveKind.STRING)
@@ -108,38 +128,38 @@ object LocalDateTimeSerializer : KSerializer<LocalDateTime> {
 // region Settings
 
 @Serializable
-enum class ThemeMode(val label: String) { System("System"), Light("Light"), Dark("Dark") }
+enum class ThemeMode(@StringRes val label: Int) { System(R.string.theme_system), Light(R.string.theme_light), Dark(R.string.theme_dark) }
 
 @Serializable
-enum class NoteSort(val label: String) { Updated("Last edited"), Created("Created"), Title("Title") }
+enum class NoteSort(@StringRes val label: Int) { Updated(R.string.sort_updated), Created(R.string.sort_created), Title(R.string.sort_title) }
 
 /** Where the app palette comes from. */
 @Serializable
-enum class ColorSource(val label: String) {
+enum class ColorSource(@StringRes val label: Int) {
     /** Exactly like the system (Material You). */
-    System("Wallpaper"),
+    System(R.string.colors_wallpaper),
     /** The wallpaper's color with a palette style. */
-    WallpaperStyled("Styled"),
+    WallpaperStyled(R.string.colors_styled),
     /** A color picked in the app, with a palette style. */
-    Custom("Custom"),
+    Custom(R.string.colors_custom),
     /** The standard Material palette. */
-    Baseline("Material"),
+    Baseline(R.string.colors_material),
 }
 
 /** Palette styles from Material Color Utilities (the same ones Android uses). */
 @Serializable
-enum class PaletteChoice(val label: String) {
-    TonalSpot("Tonal spot"), Vibrant("Vibrant"), Expressive("Expressive"), Neutral("Neutral"),
-    Monochrome("Monochrome"), Fidelity("Fidelity"), Content("Content"), Rainbow("Rainbow"), FruitSalad("Fruit salad"),
+enum class PaletteChoice(@StringRes val label: Int) {
+    TonalSpot(R.string.palette_tonal_spot), Vibrant(R.string.palette_vibrant), Expressive(R.string.palette_expressive), Neutral(R.string.palette_neutral),
+    Monochrome(R.string.palette_monochrome), Fidelity(R.string.palette_fidelity), Content(R.string.palette_content), Rainbow(R.string.palette_rainbow), FruitSalad(R.string.palette_fruit_salad),
 }
 
 @Serializable
-enum class ContrastChoice(val label: String, val level: Double) { Standard("Standard", 0.0), Medium("Medium", 0.5), High("High", 1.0) }
+enum class ContrastChoice(@StringRes val label: Int, val level: Double) { Standard(R.string.contrast_standard, 0.0), Medium(R.string.contrast_medium, 0.5), High(R.string.contrast_high, 1.0) }
 
 /** When the "What's new" sheet opens by itself. */
 @Serializable
 /* A stored value that no longer exists (the old "Every launch") falls back to the default. */
-enum class WhatsNewMode(val label: String) { AfterUpdate("After updates"), Never("Never") }
+enum class WhatsNewMode(@StringRes val label: Int) { AfterUpdate(R.string.whats_new_after_updates), Never(R.string.whats_new_never) }
 
 @Serializable
 data class AppSettings(
@@ -172,6 +192,8 @@ data class AppSettings(
     val defaultTaskAccent: Accent = Accent.None,
     /** Ongoing notification listing the tasks to do. */
     val persistentNotification: Boolean = false,
+    /** Reminders set as alarm clocks: never held back by the system, but an alarm icon shows. */
+    val preciseReminders: Boolean = false,
     // Groceries
     val keepScreenOnInGroceries: Boolean = false,
     /** An item put in the cart goes in the cart in every store that has it. */

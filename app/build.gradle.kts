@@ -19,8 +19,8 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 /** Bump here for every release: MAJOR = breaking change (e.g. backup format), MINOR = features, PATCH = fixes. */
 object appVersion {
     const val major = 1
-    const val minor = 0
-    const val patch = 1
+    const val minor = 1
+    const val patch = 0
 }
 
 android {
@@ -36,6 +36,7 @@ android {
         // Semantic versioning: MAJOR.MINOR.PATCH (see CHANGELOG.md). versionCode follows it.
         versionCode = appVersion.major * 10_000 + appVersion.minor * 100 + appVersion.patch
         versionName = "${appVersion.major}.${appVersion.minor}.${appVersion.patch}"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -48,6 +49,11 @@ android {
     }
 
     buildTypes {
+        // Its own app next to the release one: the interface tests can install and run it on a
+        // phone or emulator that has the real app, without touching that app's data.
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -74,6 +80,8 @@ android {
     // Ship only the languages the app speaks (libraries bring ~90 translations otherwise).
     androidResources {
         localeFilters += listOf("en", "fr")
+        // Lists the app's languages for Android's per-app language setting (from res/values-*).
+        generateLocaleConfig = true
     }
 
     buildFeatures {
@@ -98,6 +106,11 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.emoji.picker)
     testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
+    debugImplementation(libs.compose.ui.test.manifest)
 }
 
 val copyChangelog = tasks.register<Copy>("copyChangelog") {
