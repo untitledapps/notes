@@ -1,0 +1,49 @@
+name: Badges
+
+# Redraws the README's version and downloads badges (tools/badges.py) and keeps them on the
+# `badges` branch: after each release, and once a day for the download count.
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: badges
+
+jobs:
+  badges:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Draw the badges
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" -q .tag_name)
+          count=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" -q '.[].assets[].download_count' | awk '{ s += $1 } END { print s + 0 }')
+          echo "$version, $count downloads"
+          python3 tools/badges.py live "$RUNNER_TEMP/badges" "$version" "$count"
+
+      - name: Publish them on the badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The branch holds one commit with the latest badges; nothing is pushed when they didn't change.
+          git -C "$GITHUB_WORKSPACE" fetch -q --depth 1 origin badges 2>/dev/null || true
+          cd "$RUNNER_TEMP/badges"
+          git init -q -b badges
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Update badges"
+          new=$(git rev-parse HEAD^{tree})
+          old=$(git -C "$GITHUB_WORKSPACE" rev-parse "FETCH_HEAD^{tree}" 2>/dev/null || true)
+          if [ "$new" = "$old" ]; then echo "No change"; exit 0; fi
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" badges

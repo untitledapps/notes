@@ -6,13 +6,13 @@
 
 **Notes, tasks, groceries. That's it.**
 
-[![Release](https://img.shields.io/github/v/release/untitledapps/notes?style=flat-square&color=7c5cff&labelColor=1f2328&label=release)](https://github.com/untitledapps/notes/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/untitledapps/notes/total?style=flat-square&color=7c5cff&labelColor=1f2328)](https://github.com/untitledapps/notes/releases)
-[![Android 12+](https://img.shields.io/badge/Android-12%2B-7c5cff?style=flat-square&labelColor=1f2328&logo=android&logoColor=white)](#install)
-[![License: GPL-3.0](https://img.shields.io/github/license/untitledapps/notes?style=flat-square&color=7c5cff&labelColor=1f2328)](LICENSE)
+<a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/untitledapps/notes/badges/version-dark.svg" /><img src="https://raw.githubusercontent.com/untitledapps/notes/badges/version-light.svg" alt="Latest version" /></picture></a>
+<a href="https://github.com/untitledapps/notes/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/untitledapps/notes/badges/downloads-dark.svg" /><img src="https://raw.githubusercontent.com/untitledapps/notes/badges/downloads-light.svg" alt="Downloads" /></picture></a>
+<a href="#install"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/android-dark.svg" /><img src="docs/badges/android-light.svg" alt="Android 12+" /></picture></a>
+<a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/license-dark.svg" /><img src="docs/badges/license-light.svg" alt="License: GPL-3.0" /></picture></a>
 
-<a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/download-dark.png" /><img src="docs/download-light.png" alt="Download the APK" height="52" /></picture></a>&nbsp;
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/untitledapps/notes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/obtainium-dark.png" /><img src="docs/obtainium-light.png" alt="Get it on Obtainium" height="52" /></picture></a>
+<a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/download-dark.svg" /><img src="docs/badges/download-light.svg" alt="Download the APK" height="52" /></picture></a>&nbsp;
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/untitledapps/notes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/obtainium-dark.svg" /><img src="docs/badges/obtainium-light.svg" alt="Get it on Obtainium" height="52" /></picture></a>
 
 <br /><br />
 
