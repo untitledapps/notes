@@ -1,0 +1,49 @@
+package app.untitlednotes.system
+
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import androidx.core.net.toUri
+import app.untitlednotes.MainActivity
+import app.untitlednotes.R
+import app.untitlednotes.data.AppSettings
+
+/**
+ * Long-press the app icon: "New note", "New task", "Add item", one per module turned on.
+ * They open the app on that tab with its add form ready, like a widget's "+".
+ */
+object Shortcuts {
+    /** What the current shortcuts were made for (modules and language): unchanged, nothing to do. */
+    @Volatile private var made: String? = null
+
+    fun update(context: Context, settings: AppSettings) {
+        val locale = context.resources.configuration.locales[0]
+        val key = "${settings.notesOn}${settings.tasksOn}${settings.groceriesOn}$locale"
+        if (key == made) return
+        val sm = context.getSystemService(ShortcutManager::class.java) ?: return
+        val wanted = listOfNotNull(
+            Triple("new_note", TAB_NOTES, R.string.new_note to R.drawable.ic_shortcut_note).takeIf { settings.notesOn },
+            Triple("new_task", TAB_TASKS, R.string.new_task to R.drawable.ic_shortcut_task).takeIf { settings.tasksOn },
+            Triple("add_item", TAB_GROCERIES, R.string.add_item to R.drawable.ic_shortcut_grocery).takeIf { settings.groceriesOn },
+        ).mapIndexed { rank, (id, tab, look) ->
+            val (label, icon) = look
+            ShortcutInfo.Builder(context, id)
+                .setShortLabel(context.getString(label))
+                .setIcon(Icon.createWithResource(context, icon))
+                .setIntent(
+                    Intent(Intent.ACTION_VIEW, "untitled://shortcut/add/$tab".toUri(), context, MainActivity::class.java)
+                        .putExtra(Notifications.EXTRA_TAB, tab)
+                        .putExtra(Notifications.EXTRA_ADD, tab),
+                )
+                .setRank(rank)
+                .build()
+        }
+        if (runCatching { sm.dynamicShortcuts = wanted }.isSuccess) made = key
+    }
+
+    private const val TAB_NOTES = 0
+    private const val TAB_TASKS = 1
+    private const val TAB_GROCERIES = 2
+}

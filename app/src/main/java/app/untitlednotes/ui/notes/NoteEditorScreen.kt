@@ -1,5 +1,23 @@
 package app.untitlednotes.ui.notes
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.ui.platform.LocalUriHandler
+import app.untitlednotes.markdown.Links
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material3.Button
+import androidx.compose.ui.text.style.TextAlign
+import app.untitlednotes.data.Note
+import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Lock
+import app.untitlednotes.system.NoteLock
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import app.untitlednotes.ui.components.FavoriteStar
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -92,6 +110,10 @@ import androidx.compose.ui.graphics.Color
 @Composable
 fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: () -> Unit) {
     val note = vm.note(noteId) ?: return
+    if (NoteLock.hides(note)) {
+        LockedNote(note, sharedKey, onBack)
+        return
+    }
     val haptic = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
     val accent = note.accent
@@ -159,7 +181,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
             topBar = {
                 TopAppBar(
                     title = {},
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") } },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
                     actions = {
                         IconToggleButton(
                             checked = note.favorite,
@@ -177,7 +199,26 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                                 vm.updateSettings { st -> st.copy(noteToolbar = it) }
                             },
                         ) {
-                            Icon(Icons.Rounded.TextFormat, "Formatting bar", tint = if (showToolbar) md.accent else scheme.onSurfaceVariant)
+                            Icon(Icons.Rounded.TextFormat, stringResource(R.string.formatting_bar), tint = if (showToolbar) md.accent else scheme.onSurfaceVariant)
+                        }
+                        val context = LocalContext.current
+                        IconToggleButton(
+                            checked = note.locked,
+                            onCheckedChange = { lock ->
+                                if (lock && !NoteLock.available(context)) {
+                                    Toast.makeText(context, R.string.lock_needs_screen_lock, Toast.LENGTH_LONG).show()
+                                    return@IconToggleButton
+                                }
+                                haptic(if (lock) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                                if (lock) NoteLock.keepOpen(noteId) // locked from now on, but still open here
+                                vm.updateNote(noteId) { n -> n.copy(locked = lock) }
+                            },
+                        ) {
+                            Icon(
+                                if (note.locked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                stringResource(if (note.locked) R.string.remove_lock else R.string.lock_note),
+                                tint = if (note.locked) md.accent else scheme.onSurfaceVariant,
+                            )
                         }
                         AccentDot(accent) { showColors = true }
                         ConfirmDeleteIconButton(requireConfirm = false, onConfirm = {
@@ -213,7 +254,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                             .sharedText("note-title-$noteId"),
                         decorationBox = { inner ->
                             if (title.text.isEmpty()) {
-                                Text("Title", style = MaterialTheme.typography.headlineMedium, color = tint.copy(alpha = 0.4f))
+                                Text(stringResource(R.string.title), style = MaterialTheme.typography.headlineMedium, color = tint.copy(alpha = 0.4f))
                             }
                             inner()
                         },
@@ -259,7 +300,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                         decorationBox = { inner ->
                             if (body.text.isEmpty()) {
                                 Text(
-                                    "Start writing…  # heading  **bold**  - [ ] checklist",
+                                    stringResource(R.string.note_placeholder),
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = scheme.onSurface.copy(alpha = 0.4f),
                                 )
@@ -283,13 +324,44 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
         ) {
             MarkdownToolbar(md.accent) { action -> setBody(Format.apply(body, action)) }
         }
+
+        // The cursor on a link: a tap here opens it (a tap in the text only moves the cursor, to edit it).
+        val linkHere = remember(body.text, body.selection) {
+            if (body.selection.collapsed) Links.at(body.text, body.selection.start) else null
+        }
+        var lastLink by remember { mutableStateOf("") }
+        if (linkHere != null) lastLink = linkHere
+        val uriHandler = LocalUriHandler.current
+        AnimatedVisibility(
+            linkHere != null,
+            enter = fadeIn() + slideInVertically { it / 2 },
+            exit = fadeOut() + slideOutVertically { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .padding(bottom = if (showToolbar) 84.dp else 16.dp),
+        ) {
+            Surface(
+                onClick = { haptic(HapticFeedbackType.Confirm); runCatching { uriHandler.openUri(lastLink) } },
+                shape = CircleShape,
+                color = scheme.secondaryContainer,
+                contentColor = scheme.onSecondaryContainer,
+                shadowElevation = 3.dp,
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.open_link, Links.display(lastLink)), style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                }
+            }
+        }
       }
     }
 
     if (showColors) {
         ModalBottomSheet(onDismissRequest = { showColors = false }) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text("Note color", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
+                Text(stringResource(R.string.note_color), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
                 AccentPicker(accent, { a -> vm.updateNote(noteId) { it.copy(accent = a) } })
             }
         }
@@ -313,7 +385,47 @@ private fun MarkdownToolbar(accent: Color, onAction: (FormatAction) -> Unit) {
                     Box(Modifier.padding(horizontal = 4.dp).size(1.dp, 24.dp).background(MaterialTheme.colorScheme.outlineVariant))
                 }
                 IconButton(onClick = { haptic(HapticFeedbackType.SegmentTick); onAction(a) }) {
-                    Icon(a.icon, a.label, tint = if (i < 4) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(a.icon, stringResource(a.label), tint = if (i < 4) accent else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+/** A locked note, before the fingerprint or PIN: its title, and the way in. Asks at once. */
+@Composable
+private fun LockedNote(note: Note, sharedKey: String, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scheme = MaterialTheme.colorScheme
+    fun ask() = NoteLock.unlock(context, note) { }
+    LaunchedEffect(note.id) { ask() }
+    PredictiveBackPage(onBack) { pageModifier ->
+        Box(pageModifier.sharedContainer(sharedKey, NoteCardShape)) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = scheme.surface,
+                topBar = {
+                    TopAppBar(
+                        title = {},
+                        navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surface),
+                    )
+                },
+            ) { padding ->
+                Column(
+                    Modifier.fillMaxSize().padding(padding).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Icon(Icons.Rounded.Lock, null, Modifier.size(48.dp), tint = scheme.primary)
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        note.title.ifBlank { stringResource(R.string.note_locked) },
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Button(onClick = ::ask) { Text(stringResource(R.string.unlock)) }
                 }
             }
         }

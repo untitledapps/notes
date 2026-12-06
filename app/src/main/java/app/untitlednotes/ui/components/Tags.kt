@@ -1,5 +1,8 @@
 package app.untitlednotes.ui.components
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import app.untitlednotes.data.orderTags
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -153,7 +156,7 @@ fun LabelPicker(store: AppStore, tags: List<String>, onChange: (List<String>) ->
         ) {
             Icon(Icons.Rounded.Add, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(4.dp))
-            Text("Label", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
     if (open) LabelSheet(store, tags, onChange, onDismiss = { open = false })
@@ -206,10 +209,10 @@ fun LabelSheet(
             if (!pick) {
                 // Settings › Labels: the form only.
             } else if (store.labels.isEmpty()) {
-                Text("Labels", style = MaterialTheme.typography.titleLarge)
-                Text("No labels yet: create the first one below.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.labels), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.labels_empty), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
-                Text("Labels", style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.labels), style = MaterialTheme.typography.titleLarge)
                 // Hold a label and drag it over another to move it there: this order is the order
                 // of the label groups in Notes and Tasks. Held without moving, it opens for editing.
                 val bounds = remember { mutableStateMapOf<String, Rect>() }
@@ -222,7 +225,7 @@ fun LabelSheet(
                 }
                 if (hinted) {
                     Text(
-                        "Tap to pick · Hold to edit · Drag to sort",
+                        stringResource(R.string.labels_hint),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -287,7 +290,7 @@ fun LabelSheet(
                 }
             }
             if (pick) HorizontalDivider()
-            Text(if (editing == null) "New label" else "Edit label", style = MaterialTheme.typography.titleMedium)
+            Text(if (editing == null) stringResource(R.string.new_label) else stringResource(R.string.edit_label), style = MaterialTheme.typography.titleMedium)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Emoji: tap to choose one from the phone's emojis (optional).
                 Surface(
@@ -298,24 +301,24 @@ fun LabelSheet(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (emoji.isNotEmpty()) Text(emoji, style = MaterialTheme.typography.headlineSmall)
-                        else Icon(Icons.Rounded.EmojiEmotions, "Choose an emoji", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        else Icon(Icons.Rounded.EmojiEmotions, stringResource(R.string.choose_emoji), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 OutlinedTextField(
                     name, { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
             }
             if (emoji.isNotEmpty()) {
-                TextButton(onClick = { emoji = "" }, modifier = Modifier.height(32.dp)) { Text("Use a color dot instead of the emoji") }
+                TextButton(onClick = { emoji = "" }, modifier = Modifier.height(32.dp)) { Text(stringResource(R.string.use_color_dot)) }
             }
             AccentPicker(accent, { accent = it })
             if (cleanTag(name).isNotEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Preview  ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.preview) + "  ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LabelPill(Label(cleanTag(name), accent, emoji), large = true)
                 }
             }
@@ -324,8 +327,8 @@ fun LabelSheet(
                     TextButton(
                         onClick = { removeLabel(l) },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Delete") }
-                    TextButton(onClick = ::startNew) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.delete)) }
+                    TextButton(onClick = ::startNew) { Text(stringResource(R.string.cancel)) }
                 }
                 Spacer(Modifier.weight(1f))
                 Button(
@@ -347,7 +350,7 @@ fun LabelSheet(
                 ) {
                     Icon(Icons.Rounded.Check, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (editing == null) "Create" else "Save")
+                    Text(if (editing == null) stringResource(R.string.create) else stringResource(R.string.save))
                 }
             }
         }
@@ -358,12 +361,12 @@ fun LabelSheet(
         AlertDialog(
             onDismissRequest = { deleting = null },
             icon = { Icon(Icons.Outlined.Delete, null) },
-            title = { Text("Delete \"${l.name}\"?") },
-            text = { Text("It comes off ${if (uses == 1) "1 note or task" else "$uses notes and tasks"}. They stay.") },
+            title = { Text(stringResource(R.string.delete_label_title, l.name)) },
+            text = { Text(pluralStringResource(R.plurals.delete_label_uses, uses, uses)) },
             confirmButton = {
-                TextButton(onClick = { deleteNow(l); deleting = null }) { Text("Delete") }
+                TextButton(onClick = { deleteNow(l); deleting = null }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 

@@ -2,7 +2,13 @@ name: Dependabot auto-merge
 
 # Dependabot's pull requests merge on their own once the required checks pass.
 # Nothing is released until a version tag is pushed.
-on: pull_request
+on:
+  pull_request:
+  # A merge done by this workflow doesn't trigger GitHub's "delete branch" setting,
+  # so Dependabot's merged branches are removed here once a day.
+  schedule:
+    - cron: '43 4 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -10,7 +16,7 @@ permissions:
 
 jobs:
   automerge:
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'untitledapps/notes'
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'untitledapps/notes'
     runs-on: ubuntu-latest
     steps:
       - name: Merge once the checks pass
@@ -18,3 +24,20 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh pr merge --auto --squash "$PR_URL"
+
+  cleanup:
+    if: github.event_name != 'pull_request' && github.repository == 'untitledapps/notes'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete Dependabot branches with no open pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/branches" -q '.[].name | select(startswith("dependabot/"))' |
+          while read -r branch; do
+            open=$(gh pr list -R "$GITHUB_REPOSITORY" --head "$branch" --state open --json number -q length)
+            if [ "$open" = 0 ]; then
+              echo "Deleting $branch"
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$branch"
+            fi
+          done

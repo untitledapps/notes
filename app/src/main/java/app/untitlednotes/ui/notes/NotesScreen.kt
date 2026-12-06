@@ -1,5 +1,11 @@
 package app.untitlednotes.ui.notes
 
+import androidx.compose.material.icons.rounded.LockOpen
+import androidx.compose.material.icons.rounded.Lock
+import app.untitlednotes.system.NoteLock
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import app.untitlednotes.ui.components.FavoriteStar
 import app.untitlednotes.ui.components.AddFab
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -95,7 +101,6 @@ import app.untitlednotes.ui.components.sharedContainer
 import app.untitlednotes.ui.components.sharedText
 import app.untitlednotes.ui.theme.colors
 import app.untitlednotes.data.matches
-import app.untitlednotes.data.notesCount
 
 val NoteCardShape = RoundedCornerShape(24.dp)
 
@@ -111,7 +116,7 @@ fun NotesScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit) {
     val sections by remember {
         derivedStateOf {
             val visible = vm.notes
-                .filter { query.isBlank() || matches(it.title, query) || matches(it.body, query) }
+                .filter { query.isBlank() || matches(it.title, query) || (!it.locked && matches(it.body, query)) }
                 .let { list ->
                     when (vm.settings.noteSort) {
                         NoteSort.Updated -> list.sortedByDescending { it.updatedAt }
@@ -136,7 +141,7 @@ fun NotesScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "title", span = StaggeredGridItemSpan.FullLine) {
-                BigTitle("Notes", subtitle = notesCount(vm.notes.size), pill = true)
+                BigTitle(stringResource(R.string.tab_notes), subtitle = pluralStringResource(R.plurals.notes_count, vm.notes.size, vm.notes.size), pill = true)
             }
             item(key = "search", span = StaggeredGridItemSpan.FullLine) {
                 SearchPill(query, { query = it }, Modifier.padding(bottom = 4.dp).enterStagger(0, entrance))
@@ -144,14 +149,14 @@ fun NotesScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit) {
             if (visible.isEmpty()) {
                 item(key = "empty", span = StaggeredGridItemSpan.FullLine) {
                     if (query.isBlank()) {
-                        EmptyState(Icons.Outlined.EditNote, "No notes yet")
+                        EmptyState(Icons.Outlined.EditNote, stringResource(R.string.no_notes))
                     } else {
-                        EmptyState(Icons.Rounded.Search, "Nothing found")
+                        EmptyState(Icons.Rounded.Search, stringResource(R.string.nothing_found))
                     }
                 }
             }
             if (favorites.isNotEmpty()) {
-                item(key = "h-favorites", span = StaggeredGridItemSpan.FullLine) { SectionHeader("Favorites", Modifier.animateItem(), icon = Icons.Rounded.Star) }
+                item(key = "h-favorites", span = StaggeredGridItemSpan.FullLine) { SectionHeader(stringResource(R.string.favorites), Modifier.animateItem(), icon = Icons.Rounded.Star) }
                 itemsIndexed(favorites, key = { _, n -> n.id }, contentType = { _, _ -> "note" }) { i, n ->
                     NoteCard(n, settings.notePreviewLines, vm, { onOpen(n.id) }, Modifier.animateItem().enterStagger(i + 1, entrance))
                 }
@@ -163,7 +168,7 @@ fun NotesScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit) {
                 if (tag != null) {
                     item(key = "h-${tag.lowercase()}", span = StaggeredGridItemSpan.FullLine) { LabelHeader(vm.label(tag), Modifier.animateItem()) }
                 } else if (favorites.isNotEmpty() || groups.size > 1) {
-                    item(key = "h-others", span = StaggeredGridItemSpan.FullLine) { SectionHeader("Others", Modifier.animateItem()) }
+                    item(key = "h-others", span = StaggeredGridItemSpan.FullLine) { SectionHeader(stringResource(R.string.others), Modifier.animateItem()) }
                 }
                 val offset = start
                 itemsIndexed(notes, key = { _, n -> n.id }, contentType = { _, _ -> "note" }) { i, n ->
@@ -174,7 +179,7 @@ fun NotesScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit) {
         }
 
         AddFab(
-            "New note",
+            stringResource(R.string.new_note),
             onClick = onNew,
             expanded = expandedFab,
             modifier = Modifier
@@ -201,13 +206,13 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
-                        Text("Search notes", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.search_notes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     inner()
                 },
             )
             if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, "Clear search") }
+                IconButton(onClick = { onQuery("") }) { Icon(Icons.Rounded.Close, stringResource(R.string.clear_search)) }
             }
         }
     }
@@ -222,6 +227,7 @@ private fun NoteCard(note: Note, previewLines: Int, vm: AppViewModel, onClick: (
     // Expressive shape morph: corners round out while the card is pressed.
     val pressed by interaction.collectIsPressedAsState()
     val corner by animateDpAsState(if (pressed) 40.dp else 24.dp, MaterialTheme.motionScheme.fastSpatialSpec(), label = "corner")
+    val hidden = NoteLock.hides(note)
     Card(
         shape = RoundedCornerShape(corner),
         colors = CardDefaults.cardColors(containerColor = c.container, contentColor = c.onContainer),
@@ -236,14 +242,15 @@ private fun NoteCard(note: Note, previewLines: Int, vm: AppViewModel, onClick: (
                     interactionSource = interaction,
                     indication = ripple(),
                     onClick = onClick,
-                    onLongClick = { openPeek("note-${note.id}", c.container, 24.dp) { NotePeek(vm, note.id, onClick) } },
+                    // A locked note shows nothing more on a long press: it opens (and asks to unlock).
+                    onLongClick = { if (hidden) onClick() else openPeek("note-${note.id}", c.container, 24.dp) { NotePeek(vm, note.id, onClick) } },
                 )
                 .padding(16.dp),
         ) {
             Row(verticalAlignment = Alignment.Top) {
-                if (note.title.isNotBlank()) {
+                if (note.title.isNotBlank() || hidden) {
                     Text(
-                        note.title, style = MaterialTheme.typography.titleMedium,
+                        note.title.ifBlank { stringResource(R.string.note_locked) }, style = MaterialTheme.typography.titleMedium,
                         modifier = Modifier.weight(1f).sharedText("note-title-${note.id}"),
                         maxLines = 2, overflow = TextOverflow.Ellipsis,
                     )
@@ -251,13 +258,19 @@ private fun NoteCard(note: Note, previewLines: Int, vm: AppViewModel, onClick: (
                     Spacer(Modifier.weight(1f))
                 }
                 if (note.favorite) {
-                    Icon(Icons.Rounded.Star, "Favorite", tint = c.strong, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Rounded.Star, stringResource(R.string.favorite), tint = c.strong, modifier = Modifier.size(16.dp))
+                }
+                if (note.locked) {
+                    Icon(
+                        if (hidden) Icons.Rounded.Lock else Icons.Rounded.LockOpen, stringResource(R.string.note_locked),
+                        tint = c.strong, modifier = Modifier.padding(start = 4.dp).size(16.dp),
+                    )
                 }
             }
             // Labels right under the title, ringed so they show on a note of their own color.
             val labels = vm.labelsOf(note.tags)
             LabelPills(labels, Modifier.padding(top = 8.dp), outline = c.onContainer.copy(alpha = 0.2f))
-            if (note.body.isNotBlank()) {
+            if (note.body.isNotBlank() && !hidden) {
                 val gap = if (note.title.isNotBlank() || labels.isNotEmpty()) 6.dp else 0.dp
                 NoteBodyPreview(note, previewLines, Modifier.padding(top = gap))
             }
@@ -315,7 +328,7 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
                     cursorBrush = SolidColor(c.strong),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
-                        if (title.isEmpty()) Text("Title", style = MaterialTheme.typography.headlineSmall, color = c.onContainer.copy(alpha = 0.4f))
+                        if (title.isEmpty()) Text(stringResource(R.string.title), style = MaterialTheme.typography.headlineSmall, color = c.onContainer.copy(alpha = 0.4f))
                         inner()
                     },
                 )
@@ -340,8 +353,8 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
             AccentPicker(note.accent, { a -> vm.updateNote(id) { it.copy(accent = a) } })
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ConfirmDeleteButton(
-                    label = "Delete",
-                    armedLabel = "Tap again",
+                    label = stringResource(R.string.delete),
+                    armedLabel = stringResource(R.string.tap_again),
                     requireConfirm = false,
                     onConfirm = {
                         val removed = vm.deleteNote(id)
@@ -353,7 +366,7 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
                 Button(
                     onClick = { peek.close(); onOpen() },
                     colors = ButtonDefaults.buttonColors(containerColor = c.strong, contentColor = c.container),
-                ) { Text("Open") }
+                ) { Text(stringResource(R.string.open)) }
             }
         }
     }
@@ -366,7 +379,7 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
 fun BlastState.noteTrashed(note: Note, vm: AppViewModel, c: AccentColors) {
     if (note.isBlank) return
     show(
-        "Moved to trash",
+        R.string.moved_to_trash,
         note.headline(),
         onUndo = { vm.restoreNote(note) },
         paper = c.container,
@@ -376,4 +389,4 @@ fun BlastState.noteTrashed(note: Note, vm: AppViewModel, c: AccentColors) {
 
 /** What names a note in a list: its title, or else its first line of text, without markup (nor the space of a drawn checkbox). */
 fun Note.headline(): String =
-    title.ifBlank { Markdown.plain(body).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
+    if (locked) title else title.ifBlank { Markdown.plain(body).lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }

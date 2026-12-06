@@ -1,6 +1,9 @@
 package app.untitlednotes.ui.components
 
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import kotlinx.coroutines.coroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.Stable
@@ -138,6 +141,17 @@ fun rememberEntrance(): Boolean {
 @Composable
 fun StrikeText(
     text: String,
+    struck: Boolean,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    lineColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) = StrikeText(AnnotatedString(text), struck, style, modifier, color, lineColor)
+
+/** [StrikeText] for text with tappable links. */
+@Composable
+fun StrikeText(
+    text: AnnotatedString,
     struck: Boolean,
     style: TextStyle,
     modifier: Modifier = Modifier,
@@ -356,7 +370,7 @@ fun Modifier.popOn(trigger: Boolean): Modifier {
  * shakes, with a ring draining for 3 s; a second tap within that time deletes.
  */
 @Composable
-fun ConfirmDeleteIconButton(onConfirm: () -> Unit, modifier: Modifier = Modifier, requireConfirm: Boolean = true, contentDescription: String = "Delete") {
+fun ConfirmDeleteIconButton(onConfirm: () -> Unit, modifier: Modifier = Modifier, requireConfirm: Boolean = true, contentDescription: String = stringResource(R.string.delete)) {
     val step = rememberTwoStep(requireConfirm, onConfirm)
     val armed = step.armed
     val ring = step.countdown
@@ -454,7 +468,7 @@ fun FavoriteStar(favorite: Boolean, color: Color, offColor: Color, modifier: Mod
     IconSwap(favorite, modifier) { on ->
         Icon(
             if (on) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-            if (on) "Remove from favorites" else "Add to favorites",
+            if (on) stringResource(R.string.remove_favorite) else stringResource(R.string.add_favorite),
             tint = if (on) color else offColor,
         )
     }

@@ -1,0 +1,156 @@
+package app.untitlednotes
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import app.untitlednotes.ui.theme.Accent
+import app.untitlednotes.data.WhatsNewMode
+import app.untitlednotes.data.withStep
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.LocalDate
+import java.time.LocalTime
+
+/**
+ * The newer features on the real screens: links, steps, quantities, dates typed in a quick
+ * task. Runs on a phone or an emulator: ./gradlew connectedDebugAndroidTest
+ * Each test cleans up what it made.
+ */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class FeaturesTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    private val store = ApplicationProvider.getApplicationContext<UntitledApp>().store
+    private lateinit var scenario: ActivityScenario<MainActivity>
+
+    /** In every name this run makes, so each test finds only its own things. */
+    private val stamp = System.currentTimeMillis().toString().takeLast(6)
+
+    @Before
+    fun open() {
+        store.updateSettings {
+            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true)
+        }
+        scenario = ActivityScenario.launch(MainActivity::class.java)
+    }
+
+    @After
+    fun close() {
+        scenario.close()
+        compose.runOnUiThread {
+            store.tasks.removeAll { stamp in it.text }
+            val made = store.stores.filter { stamp in it.name }.map { it.id }.toSet()
+            store.groceries.removeAll { it.storeId in made }
+            store.stores.removeAll { it.id in made }
+        }
+    }
+
+    private fun tab(name: String) = compose.onNode(hasText(name) and hasClickAction()).performClick()
+
+    private fun task(text: String) = store.tasks.single { it.text == text }
+
+    @Test
+    fun quickTaskReadsTheDate() {
+        tab("Tasks")
+        compose.waitUntilAtLeastOneExists(hasText("Quick task…"))
+        // A focused quick task has a glow running round it for as long as it's focused:
+        // the screen never rests, so the animation clock is held still.
+        compose.mainClock.autoAdvance = false
+        compose.onNode(hasText("Quick task…")).performClick()
+        compose.onNode(isFocused()).apply {
+            performTextInput("Gym $stamp in 6 days at 16h30")
+            // A frame, so the field reads the date before Enter.
+            compose.mainClock.advanceTimeByFrame()
+            performImeAction()
+        }
+        compose.waitUntil(5_000) { store.tasks.any { it.text == "Gym $stamp" } }
+        assertEquals(LocalDate.now().plusDays(6).atTime(LocalTime.of(16, 30)), task("Gym $stamp").reminder)
+    }
+
+    @Test
+    fun linksInATaskAreTappable() {
+        val text = "Read https://example.com/$stamp"
+        compose.runOnUiThread { store.addTask(text, "", Accent.None, null) }
+        tab("Tasks")
+        // The text itself, not the row it's merged into.
+        val node = hasText(text, substring = true)
+        compose.waitUntilAtLeastOneExists(node, 5_000)
+        val shown = compose.onAllNodes(node, useUnmergedTree = true).onFirst().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text).orEmpty()
+        val links = shown.flatMap { it.getLinkAnnotations(0, it.length) }
+        assertEquals(1, links.size)
+    }
+
+    @Test
+    fun stepsCheckOffInTheListAndAddInTheCard() {
+        val name = "Clean $stamp"
+        compose.runOnUiThread {
+            store.addTask(name, "", Accent.None, null)
+            store.updateTask(task(name).id) { it.withStep("Kitchen $stamp").withStep("Bath $stamp") }
+        }
+        tab("Tasks")
+
+        // Unfold it and check a step off, right in the list.
+        val unfold = hasContentDescription("Show steps") and hasAnyAncestor(hasText(name, substring = true))
+        compose.waitUntilAtLeastOneExists(unfold, 5_000)
+        compose.onNode(unfold).performClick()
+        compose.onNode(hasText("Kitchen $stamp") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { task(name).steps.first().done }
+
+        // Open the task and add one; Enter adds it.
+        compose.onNode(hasText(name, substring = true) and hasClickAction() and hasAnyAncestor(hasText(name, substring = true)).not()).performClick()
+        compose.waitUntilAtLeastOneExists(hasText("Add a step"), 5_000)
+        compose.onNode(hasText("Add a step")).performClick()
+        compose.onNode(isFocused()).apply {
+            performTextInput("Bed $stamp")
+            performImeAction()
+        }
+        compose.waitUntil(5_000) { task(name).steps.size == 3 }
+        assertEquals(listOf("Kitchen $stamp", "Bath $stamp", "Bed $stamp"), task(name).steps.map { it.text })
+    }
+
+    @Test
+    fun quantitiesTypedWithTheNameAddUp() {
+        val shop = "Shop $stamp"
+        compose.runOnUiThread { store.addStore(shop) }
+        tab("Groceries")
+        compose.waitUntilAtLeastOneExists(hasText(shop) and hasClickAction(), 5_000)
+        compose.onNode(hasText(shop) and hasClickAction()).performClick()
+        compose.onNode((hasText("Add item") or hasContentDescription("Add item")) and hasClickAction()).performClick()
+
+        fun add(typed: String) {
+            compose.waitUntilAtLeastOneExists(isFocused(), 5_000)
+            compose.onNode(isFocused()).performTextInput(typed)
+            compose.onNode(hasText("Add") and hasClickAction()).performClick()
+            compose.waitForIdle()
+        }
+        add("2 kg pommes $stamp")
+        add("Lait $stamp x3")
+        add("lait $stamp")
+
+        val id = store.stores.single { it.name == shop }.id
+        compose.waitUntil(5_000) { store.groceries.count { it.storeId == id } == 2 }
+        val items = store.groceries.filter { it.storeId == id }.associate { it.name to it.quantity }
+        assertEquals(mapOf("Pommes $stamp" to "2 kg", "Lait $stamp" to "4"), items)
+        assertTrue(store.groceries.none { it.storeId == id && it.name.contains("x3") })
+    }
+}

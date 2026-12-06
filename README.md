@@ -55,8 +55,8 @@ Untitled Notes leaves things out, on purpose:
 - **No cloud backup**: Android's cloud backup and phone-to-phone transfer are turned off.
 - **Notifications, alarms and run at startup** are only used for your reminders, and for the task
   list if you pin it to the notifications.
-- **Battery optimization** is only turned off if you allow it, so reminders still ring on phones
-  that stop apps in the background.
+- **Battery optimization** stays on unless you turn it off for the app, so reminders still ring on
+  phones that stop apps in the background.
 
 <details>
 <summary>The full list of permissions</summary>
@@ -68,7 +68,8 @@ Untitled Notes leaves things out, on purpose:
 | Notifications | Show reminders, persistent Tasks list if pinned. |
 | Alarms & Reminders | Ring reminders at the exact time. |
 | Run at startup | Set reminders again after the phone restarts. |
-| Ignore battery optimizations | Only if you allow it: Keeps reminders on time on phones that stop apps in the background. |
+| Ignore battery optimizations | Only if you allow it. Keeps reminders on time on phones that stop apps in the background. |
+| Fingerprint or screen lock | Unlock the notes you locked. |
 | Wake lock, Foreground Service, Network state | Added by Android's workManager library, which runs the daily backup. Network state only tells whether a connection exists; without the internet permission the app still cannot use it. |
 
 </details>
@@ -101,7 +102,48 @@ export everything by hand at any time.
 <br />
 
 Allow **Alarms & Reminders** for the app, and set its battery use to **Unrestricted**. Some phones
-stop apps in the background to save battery, which delays Reminders.
+stop apps in the background to save battery, which delays Reminders. If they're still a few
+minutes late, turn on **Exact reminders** in Settings › Tasks.
+
+</details>
+
+<details>
+<summary><b>Are locked notes encrypted?</b></summary>
+
+<br />
+
+No. A lock hides the note behind your fingerprint or screen lock: in the list, the search and the
+widgets. Backups and exports keep it readable, so keep those files somewhere safe.
+
+</details>
+
+<details>
+<summary><b>I deleted something by mistake.</b></summary>
+
+<br />
+
+Tap **Undo** right away, or find it in the **Trash**, in Settings. Deleted notes and tasks stay
+there for 30 days, or as long as you chose.
+
+</details>
+
+<details>
+<summary><b>How do I add something from another app?</b></summary>
+
+<br />
+
+Share it, then pick **Untitled Notes**: a link or some text becomes a note, a task or grocery
+items.
+
+</details>
+
+<details>
+<summary><b>Can I type the date in a quick task?</b></summary>
+
+<br />
+
+Yes, in English or French: "Call Paul tomorrow 6pm", "Dentist in 3 days at 10am", "Gym on friday
+morning". The date shows up before you add the task; tap it to leave it out.
 
 </details>
 

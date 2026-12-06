@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -93,25 +94,25 @@ fun Onboarding(store: AppStore) {
             // The bare mark, in the text color of the current theme.
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
         )
-        Text("Untitled Notes", style = MaterialTheme.typography.displaySmall, modifier = Modifier.enterStagger(1))
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, modifier = Modifier.enterStagger(1))
         Text(
-            "Notes, tasks, groceries. That's it.",
+            stringResource(R.string.tagline),
             style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp).enterStagger(2),
         )
         Spacer(Modifier.height(36.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Step(
-                Icons.Outlined.Notifications, "Notifications",
-                "So your reminders can ring.",
+                Icons.Outlined.Notifications, stringResource(R.string.notifications),
+                stringResource(R.string.onboarding_notifications),
                 done = notifications, modifier = Modifier.enterStagger(3),
             ) {
                 if (Reliability.canAskForNotifications) ask.launch(Reliability.NOTIFICATION_PERMISSION)
                 else Reliability.openNotificationSettings(context)
             }
             Step(
-                Icons.Outlined.BatteryChargingFull, "Battery",
-                "Set it to Unrestricted so they ring on time.",
+                Icons.Outlined.BatteryChargingFull, stringResource(R.string.battery),
+                stringResource(R.string.onboarding_battery),
                 done = battery, modifier = Modifier.enterStagger(4),
             ) { Reliability.openBattery(context) }
         }
@@ -119,9 +120,9 @@ fun Onboarding(store: AppStore) {
         Button(
             onClick = { store.updateSettings { it.copy(onboarded = true) } },
             modifier = Modifier.fillMaxWidth().height(56.dp).enterStagger(5),
-        ) { Text(if (notifications && battery) "Get started" else "Continue anyway", style = MaterialTheme.typography.titleMedium) }
+        ) { Text(if (notifications && battery) stringResource(R.string.get_started) else stringResource(R.string.continue_anyway), style = MaterialTheme.typography.titleMedium) }
         Text(
-            "Both can be changed later in Settings.",
+            stringResource(R.string.onboarding_later),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
         )
@@ -149,10 +150,10 @@ private fun Step(icon: ImageVector, title: String, body: String, done: Boolean, 
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Rounded.Check, null, tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(6.dp))
-                            Text("Done", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.task_done), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                     } else {
-                        FilledTonalButton(onClick = onAllow) { Text("Allow") }
+                        FilledTonalButton(onClick = onAllow) { Text(stringResource(R.string.allow)) }
                     }
                 }
             }

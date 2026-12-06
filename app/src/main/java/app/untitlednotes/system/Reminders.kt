@@ -16,24 +16,59 @@ import java.time.ZoneId
 object Reminders {
     private const val PREFS = "alarms"
 
-    fun sync(context: Context, tasks: List<TaskItem>) {
+    // Synchronized: an alarm can go off while the list is being synced.
+    @Synchronized
+    fun sync(context: Context, tasks: List<TaskItem>, alarmClock: Boolean = false) {
         val am = context.getSystemService(AlarmManager::class.java)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val previous = prefs.getStringSet("ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+        val pending = pending(prefs)
+        val previous = pending.keys + prefs.getStringSet("ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }
         val now = System.currentTimeMillis()
-        val wanted = tasks
+        val reminders = tasks
             .filter { !it.done && it.reminder != null }
             .associate { it.id to it.reminder!!.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }
-            .filterValues { it > now }
+        val upcoming = reminders.filterValues { it > now }
+        // Due but not rung yet: the system may deliver an alarm late (ColorOS holds them back a
+        // minute or so while the screen is off). Dropping it now would lose the reminder; set
+        // again, it rings at once.
+        val late = reminders.filter { (id, at) -> at <= now && now - at < LATE_GRACE && pending[id] == at }
+        val wanted = upcoming + late
         for (id in previous - wanted.keys) am.cancel(intent(context, id))
         for ((id, at) in wanted) {
-            if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(context, id))
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, intent(context, id))
+            val pi = intent(context, id)
+            when {
+                // An alarm clock is never held back (ColorOS delays exact alarms by minutes, screen off).
+                alarmClock && am.canScheduleExactAlarms() -> am.setAlarmClock(AlarmManager.AlarmClockInfo(at, Notifications.openTasks(context)), pi)
+                am.canScheduleExactAlarms() -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            }
         }
-        prefs.edit { putStringSet("ids", wanted.keys.map { it.toString() }.toSet()) }
-        // A finished task should not keep its reminder notification around.
+        prefs.edit {
+            remove("ids") // before 1.1: ids only
+            putStringSet(PENDING, wanted.map { (id, at) -> "$id:$at" }.toSet())
+        }
+        // A finished task should not keep its reminder notification around, nor one that is due
+        // later (a repeating task checked off, or a reminder moved): it will ring again then.
         tasks.filter { it.done }.forEach { Notifications.cancelReminder(context, it.id) }
+        upcoming.keys.forEach { Notifications.cancelReminder(context, it) }
     }
+
+    /** The alarm of [id] went off: no longer waiting to ring. */
+    @Synchronized
+    fun rang(context: Context, id: Long) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit { putStringSet(PENDING, pending(prefs).filterKeys { it != id }.map { (i, at) -> "$i:$at" }.toSet()) }
+    }
+
+    /** Alarms set and not rung yet: task id to time. */
+    private fun pending(prefs: android.content.SharedPreferences): Map<Long, Long> =
+        prefs.getStringSet(PENDING, emptySet()).orEmpty().mapNotNull { e ->
+            val (id, at) = e.split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+            (id.toLongOrNull() ?: return@mapNotNull null) to (at.toLongOrNull() ?: return@mapNotNull null)
+        }.toMap()
+
+    private const val PENDING = "pending"
+    private const val LATE_GRACE = 24 * 60 * 60 * 1000L
 
     private fun intent(context: Context, id: Long): PendingIntent = PendingIntent.getBroadcast(
         context, id.toInt(),
@@ -45,6 +80,7 @@ object Reminders {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(TaskActionReceiver.EXTRA_ID, -1)
+        Reminders.rang(context, id)
         val task = context.app.store.tasks.firstOrNull { it.id == id && !it.done } ?: return
         Notifications.showReminder(context, task)
     }

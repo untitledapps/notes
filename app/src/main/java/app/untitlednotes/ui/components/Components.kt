@@ -1,5 +1,9 @@
 package app.untitlednotes.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -107,7 +111,7 @@ fun Modifier.pressScale(interaction: MutableInteractionSource, pressed: Float = 
 
 /** Round check used by tasks: outlined circle that fills with a popping check. */
 @Composable
-fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: Modifier = Modifier, label: String? = null) {
     val haptic = rememberHaptics()
     val fill by animateColorAsState(
         if (checked) color else color.copy(alpha = 0f),
@@ -119,10 +123,11 @@ fun CheckCircle(checked: Boolean, color: Color, onToggle: () -> Unit, modifier: 
         modifier
             .size(44.dp)
             .clip(CircleShape)
-            .clickable(interaction, indication = ripple(bounded = false, radius = 22.dp)) {
+            .toggleable(checked, interaction, ripple(bounded = false, radius = 22.dp), role = Role.Checkbox) {
                 haptic(if (checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
                 onToggle()
-            },
+            }
+            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         Box(

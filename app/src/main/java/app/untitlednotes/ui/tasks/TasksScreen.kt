@@ -1,6 +1,35 @@
 package app.untitlednotes.ui.tasks
 
+import app.untitlednotes.data.withStep
+import app.untitlednotes.data.updateStep
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.background
+import androidx.compose.runtime.key
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.Checklist
+import app.untitlednotes.markdown.Links
+import app.untitlednotes.data.QuickDate
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material.icons.outlined.AlarmOff
+import androidx.compose.foundation.BorderStroke
+import java.time.format.TextStyle
+import java.time.DayOfWeek
+import app.untitlednotes.data.withReminder
+import app.untitlednotes.data.RepeatUnit
+import app.untitlednotes.data.Repeat
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Remove
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import app.untitlednotes.ui.components.popOut
 import app.untitlednotes.ui.components.popIn
 import app.untitlednotes.ui.components.ARMED_MS
@@ -35,6 +64,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
@@ -184,7 +214,6 @@ import java.time.format.DateTimeFormatter
 import android.graphics.Matrix
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import app.untitlednotes.data.tasksLeft
 import app.untitlednotes.ui.AddRequest
 import app.untitlednotes.ui.components.LocalPageVisible
 
@@ -252,8 +281,8 @@ fun TasksScreen(vm: AppViewModel) {
         ) {
             item(key = "title") {
                 BigTitle(
-                    "Tasks",
-                    subtitle = if (active.isEmpty() && done.isEmpty()) "No tasks yet" else if (active.isEmpty()) "Nothing left to do" else tasksLeft(active.size),
+                    stringResource(R.string.tab_tasks),
+                    subtitle = if (active.isEmpty() && done.isEmpty()) stringResource(R.string.no_tasks) else if (active.isEmpty()) stringResource(R.string.nothing_left) else pluralStringResource(R.plurals.tasks_left, active.size, active.size),
                     progress = (active.size + done.size).takeIf { it > 0 }?.let { done.size.toFloat() / it },
                 ) {
                     NotificationToggle(vm)
@@ -262,7 +291,7 @@ fun TasksScreen(vm: AppViewModel) {
             item(key = "quick-add", contentType = "quick-add") { QuickAdd(vm, Modifier.padding(bottom = 4.dp).onGloballyPositioned { quickBounds = it.boundsInRoot() }) }
             if (vm.tasks.isEmpty()) {
                 item(key = "empty") {
-                    EmptyState(Icons.Outlined.TaskAlt, "All clear")
+                    EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.all_clear))
                 }
             }
             // Tasks to do, grouped by label: unlabeled first, then a header per label.
@@ -299,15 +328,15 @@ fun TasksScreen(vm: AppViewModel) {
                         ) {
                             Icon(Icons.Rounded.ExpandMore, null, Modifier.rotate(rotation), tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Completed · ${done.size}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.completed_count, done.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         }
                         ConfirmDeleteButton(
-                            label = "Clear",
-                            armedLabel = "Tap again to delete",
+                            label = stringResource(R.string.clear),
+                            armedLabel = stringResource(R.string.tap_again_to_delete),
                             onConfirm = {
                                 val removed = vm.clearCompletedTasks()
                                 blast?.show(
-                                    if (removed.size == 1) "1 task moved to trash" else "${removed.size} tasks moved to trash",
+                                    blast.resources.getQuantityString(R.plurals.tasks_moved_to_trash, removed.size, removed.size),
                                     removed.joinToString(", ") { it.text },
                                     onUndo = { vm.restoreTasks(removed) },
                                     papers = doneColors.map { it.container },
@@ -329,7 +358,7 @@ fun TasksScreen(vm: AppViewModel) {
         // The + button grows into the new task form (container transform).
         val fabColor = addFabColor
         AddFab(
-            "New task",
+            stringResource(R.string.new_task),
             expanded = expandedFab,
             open = peek?.key == FAB_KEY,
             onClick = {
@@ -357,9 +386,12 @@ private fun TaskRow(
     var checkCenter by remember { mutableStateOf(Offset.Zero) }
     val c = task.accent.colors()
     val openPeek = rememberPeekOpener()
+    val haptic = rememberHaptics()
+    var showSteps by rememberSaveable(task.id) { mutableStateOf(false) }
     // Show the check + strike first, then move the row once the animation reads well.
-    var shownDone by remember(task.id, task.done) { mutableStateOf(task.done) }
-    var pending by remember(task.id, task.done) { mutableStateOf(false) }
+    // Keyed on the reminder too: a repeating task stays to do, due on its next date.
+    var shownDone by remember(task.id, task.done, task.reminder) { mutableStateOf(task.done) }
+    var pending by remember(task.id, task.done, task.reminder) { mutableStateOf(false) }
     val contentAlpha by animateFloatAsState(if (shownDone) 0.6f else 1f, label = "alpha")
     val toggle = {
         if (!pending) {
@@ -385,27 +417,91 @@ private fun TaskRow(
             // Long-press and drag to reorder the tasks to do.
             .then(if (reorder != null) Modifier.longPressDrag(reorder, task.id) else Modifier),
     ) {
-        Row(
-            Modifier
-                // Tap the row to see / edit it; the circle completes it.
-                .clickable { openPeek("task-${task.id}", c.container, 20.dp) { TaskPeek(vm, task.id) } }
-                .fillMaxWidth()
-                .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            CheckCircle(shownDone, c.strong, { toggle() }, Modifier.onGloballyPositioned { checkCenter = it.boundsInRoot().center })
-            Column(Modifier.weight(1f).padding(vertical = 6.dp).graphicsLayer { alpha = contentAlpha }) {
-                StrikeText(task.text, shownDone, MaterialTheme.typography.bodyLarge, lineColor = c.onContainer.copy(alpha = 0.7f))
-                if (task.detail.isNotBlank()) {
-                    Text(task.detail, style = MaterialTheme.typography.labelLarge, color = c.strong)
+        Column {
+            Row(
+                Modifier
+                    // Tap the row to see / edit it; the circle completes it.
+                    .clickable { openPeek("task-${task.id}", c.container, 20.dp) { TaskPeek(vm, task.id) } }
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CheckCircle(shownDone, c.strong, { toggle() }, Modifier.onGloballyPositioned { checkCenter = it.boundsInRoot().center }, label = task.text)
+                Column(Modifier.weight(1f).padding(vertical = 6.dp).graphicsLayer { alpha = contentAlpha }) {
+                    StrikeText(remember(task.text, c.strong) { Links.linkify(task.text, c.strong) }, shownDone, MaterialTheme.typography.bodyLarge, lineColor = c.onContainer.copy(alpha = 0.7f))
+                    if (task.detail.isNotBlank()) {
+                        Text(remember(task.detail, c.strong) { Links.linkify(task.detail, c.strong) }, style = MaterialTheme.typography.labelLarge, color = c.strong)
+                    }
+                    // Its other labels (the first one is the group header).
+                    LabelPills(vm.labelsOf(task.tags).drop(1), Modifier.padding(top = 4.dp))
+                    val stepsDone = task.steps.count { it.done }
+                    if (task.reminder != null || task.steps.isNotEmpty()) {
+                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            if (task.steps.isNotEmpty()) {
+                                val progress = stringResource(R.string.steps_done, stepsDone, task.steps.size)
+                                Icon(Icons.Rounded.Checklist, null, Modifier.size(14.dp), tint = c.strong)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    "$stepsDone/${task.steps.size}",
+                                    style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f),
+                                    modifier = Modifier.semantics { contentDescription = progress },
+                                )
+                                if (task.reminder != null) Spacer(Modifier.width(10.dp))
+                            }
+                            task.reminder?.let {
+                                Icon(Icons.Rounded.Alarm, null, Modifier.size(14.dp), tint = c.strong)
+                                Spacer(Modifier.width(4.dp))
+                                Text(it.format(reminderFormat), style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f))
+                                task.repeat?.let { r ->
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.Rounded.Repeat, stringResource(R.string.repeats, repeatLabel(r)), Modifier.size(14.dp), tint = c.strong)
+                                }
+                            }
+                        }
+                    }
+                    if (task.steps.isNotEmpty()) {
+                        val fraction by animateFloatAsState(stepsDone.toFloat() / task.steps.size, label = "steps")
+                        AnimatedVisibility(!showSteps) {
+                            Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.6f).height(3.dp).clip(CircleShape).background(c.onContainer.copy(alpha = 0.15f))) {
+                                Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(c.strong))
+                            }
+                        }
+                    }
                 }
-                // Its other labels (the first one is the group header).
-                LabelPills(vm.labelsOf(task.tags).drop(1), Modifier.padding(top = 4.dp))
-                task.reminder?.let {
-                    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Rounded.Alarm, null, Modifier.size(14.dp), tint = c.strong)
-                        Spacer(Modifier.width(4.dp))
-                        Text(it.format(reminderFormat), style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f))
+                if (task.steps.isNotEmpty()) {
+                    val turn by animateFloatAsState(if (showSteps) 180f else 0f, label = "chevron")
+                    IconButton(onClick = { haptic(HapticFeedbackType.SegmentTick); showSteps = !showSteps }) {
+                        Icon(
+                            Icons.Rounded.ExpandMore,
+                            stringResource(if (showSteps) R.string.hide_steps else R.string.show_steps),
+                            Modifier.rotate(turn), tint = c.onContainer.copy(alpha = 0.7f),
+                        )
+                    }
+                }
+            }
+            // Unfolded: the steps check off right here, without opening the task.
+            AnimatedVisibility(showSteps) {
+                Column(Modifier.padding(start = 48.dp, end = 16.dp, bottom = 10.dp)) {
+                    task.steps.forEach { s ->
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .toggleable(s.done, role = Role.Checkbox) { on ->
+                                    haptic(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                                    vm.updateTask(task.id) { it.updateStep(s.id) { st -> st.copy(done = on) } }
+                                }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, null, Modifier.size(18.dp), tint = c.strong)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                s.text, style = MaterialTheme.typography.bodyMedium,
+                                color = if (s.done) c.onContainer.copy(alpha = 0.55f) else c.onContainer,
+                                textDecoration = if (s.done) TextDecoration.LineThrough else null,
+                            )
+                        }
                     }
                 }
             }
@@ -428,7 +524,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
     if (pickReminder) {
         ReminderPicker(task.reminder, onDismiss = { pickReminder = false }) { at ->
             pickReminder = false
-            vm.updateTask(id) { it.copy(reminder = at) }
+            vm.updateTask(id) { it.withReminder(at) }
         }
     }
 
@@ -438,7 +534,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                 CheckCircle(task.done, c.strong, {
                     Sounds.play(if (task.done) Sounds.Effect.TaskUndone else Sounds.Effect.TaskDone)
                     vm.toggleTask(id)
-                })
+                }, label = task.text)
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
                     BasicTextField(
                         text, { text = it; vm.updateTask(id) { t -> t.copy(text = it) } },
@@ -453,19 +549,22 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         decorationBox = { inner ->
-                            if (detail.isEmpty()) Text("Add a short note", style = MaterialTheme.typography.labelLarge, color = c.onContainer.copy(alpha = 0.45f))
+                            if (detail.isEmpty()) Text(stringResource(R.string.add_short_note), style = MaterialTheme.typography.labelLarge, color = c.onContainer.copy(alpha = 0.45f))
                             inner()
                         },
                     )
                 }
             }
+            StepsEditor(task, c.strong, c.onContainer) { f -> vm.updateTask(id, f) }
             Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LabelPicker(vm, task.tags, { t -> vm.updateTask(id) { it.copy(tags = t) } })
                 AccentPicker(task.accent, { a -> vm.updateTask(id) { it.copy(accent = a) } })
                 ReminderChips(
                     task.reminder,
-                    onChange = { at -> vm.updateTask(id) { it.copy(reminder = at) } },
+                    onChange = { at -> vm.updateTask(id) { it.withReminder(at) } },
                     onPick = { pickReminder = true },
+                    repeat = task.repeat,
+                    onRepeat = { r -> vm.updateTask(id) { it.copy(repeat = r) } },
                     colors = FilterChipDefaults.filterChipColors(
                         labelColor = c.onContainer, iconColor = c.onContainer,
                         selectedContainerColor = c.strong, selectedLabelColor = c.container, selectedLeadingIconColor = c.container,
@@ -474,28 +573,89 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
             }
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ConfirmDeleteButton(
-                    label = "Delete",
-                    armedLabel = "Tap again",
+                    label = stringResource(R.string.delete),
+                    armedLabel = stringResource(R.string.tap_again),
                     requireConfirm = false,
                     onConfirm = {
                         val removed = vm.deleteTask(id)
                         peek.close(deleted = true)
-                        blast?.show("Moved to trash", removed.firstOrNull()?.text, onUndo = { vm.restoreTasks(removed) }, paper = c.container, ink = c.onContainer)
+                        blast?.show(R.string.moved_to_trash, removed.firstOrNull()?.text, onUndo = { vm.restoreTasks(removed) }, paper = c.container, ink = c.onContainer)
                     },
                 )
                 Spacer(Modifier.weight(1f))
                 Button(
                     onClick = { haptic(HapticFeedbackType.Confirm); peek.close() },
                     colors = ButtonDefaults.buttonColors(containerColor = c.strong, contentColor = c.container),
-                ) { Text("Done") }
+                ) { Text(stringResource(R.string.done)) }
             }
+        }
+    }
+}
+
+/** The steps of a task in its card: check, rename, remove, and a line to add more. */
+@Composable
+private fun StepsEditor(task: TaskItem, strong: Color, ink: Color, update: ((TaskItem) -> TaskItem) -> Unit) {
+    val haptic = rememberHaptics()
+    Column {
+        task.steps.forEach { s ->
+            key(s.id) {
+                var text by remember { mutableStateOf(s.text) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = {
+                        haptic(if (s.done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                        update { t -> t.updateStep(s.id) { it.copy(done = !it.done) } }
+                    }) {
+                        Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, s.text, Modifier.size(20.dp), tint = strong)
+                    }
+                    BasicTextField(
+                        text, { v -> text = v; update { t -> t.updateStep(s.id) { it.copy(text = v) } } },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                            color = if (s.done) ink.copy(alpha = 0.55f) else ink,
+                            textDecoration = if (s.done) TextDecoration.LineThrough else null,
+                        ),
+                        cursorBrush = SolidColor(strong),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(onClick = { update { t -> t.copy(steps = t.steps.filter { it.id != s.id }) } }) {
+                        Icon(Icons.Rounded.Close, stringResource(R.string.remove_step), Modifier.size(18.dp), tint = ink.copy(alpha = 0.6f))
+                    }
+                }
+            }
+        }
+        var new by remember { mutableStateOf("") }
+        fun addStep() {
+            if (new.isBlank()) return
+            haptic(HapticFeedbackType.Confirm)
+            update { it.withStep(new) }
+            new = ""
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = strong)
+            }
+            BasicTextField(
+                new, { new = it },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = ink),
+                cursorBrush = SolidColor(strong),
+                singleLine = true,
+                // Enter adds it and stays on the line, for the next one.
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { addStep() }),
+                modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) addStep() },
+                decorationBox = { inner ->
+                    if (new.isEmpty()) Text(stringResource(R.string.add_step), style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.45f))
+                    inner()
+                },
+            )
         }
     }
 }
 
 /**
  * The reminder choices of a task: a few presets (those still ahead today), and "Pick…" for any
- * day and time, which shows the chosen one.
+ * day and time, which shows the chosen one. With a reminder set, "Repeat" makes it come back.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -503,8 +663,14 @@ private fun ReminderChips(
     reminder: LocalDateTime?,
     onChange: (LocalDateTime?) -> Unit,
     onPick: () -> Unit,
+    repeat: Repeat?,
+    onRepeat: (Repeat?) -> Unit,
     colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
 ) {
+    var editRepeat by remember { mutableStateOf(false) }
+    if (editRepeat && reminder != null) {
+        RepeatDialog(repeat, reminder, onDismiss = { editRepeat = false }) { onRepeat(it); editRepeat = false }
+    }
     val now = LocalDateTime.now()
     val presets = ReminderPreset.entries.map { it to it.at() }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -514,7 +680,7 @@ private fun ReminderChips(
             FilterChip(
                 selected = selected,
                 onClick = { onChange(if (selected) null else at) },
-                label = { Text(p.label) },
+                label = { Text(stringResource(p.label)) },
                 // Always an icon (same width selected or not): no jump when toggling.
                 leadingIcon = { Icon(if (selected) Icons.Rounded.Check else Icons.Outlined.Alarm, null, Modifier.size(18.dp)) },
                 colors = colors,
@@ -524,17 +690,129 @@ private fun ReminderChips(
         FilterChip(
             selected = custom,
             onClick = onPick,
-            label = { Text(if (custom && reminder != null) reminder.format(reminderFormat) else "Pick…") },
+            label = { Text(if (custom && reminder != null) reminder.format(reminderFormat) else stringResource(R.string.pick)) },
             leadingIcon = { Icon(Icons.Outlined.Event, null, Modifier.size(18.dp)) },
             colors = colors,
         )
+        if (reminder != null) {
+            FilterChip(
+                selected = repeat != null,
+                onClick = { editRepeat = true },
+                label = { Text(repeat?.let { repeatLabel(it) } ?: stringResource(R.string.repeat)) },
+                leadingIcon = { Icon(Icons.Rounded.Repeat, null, Modifier.size(18.dp)) },
+                colors = colors,
+            )
+        }
     }
 }
 
-private enum class ReminderPreset(val label: String, val at: () -> LocalDateTime) {
-    Evening("This evening", { LocalDate.now().atTime(LocalTime.of(19, 0)) }),
-    Tomorrow("Tomorrow 9:00", { LocalDate.now().plusDays(1).atTime(LocalTime.of(9, 0)) }),
-    NextWeek("Next week", { LocalDate.now().plusWeeks(1).atTime(LocalTime.of(9, 0)) }),
+/** "Every day", "Every 2 weeks · Mon, Thu"… */
+@Composable
+internal fun repeatLabel(r: Repeat): String {
+    val n = r.every
+    if (r.fromDone) {
+        val plural = when (r.unit) {
+            RepeatUnit.Day -> R.plurals.after_done_days
+            RepeatUnit.Week -> R.plurals.after_done_weeks
+            RepeatUnit.Month -> R.plurals.after_done_months
+            RepeatUnit.Year -> R.plurals.after_done_years
+        }
+        return pluralStringResource(plural, n, n)
+    }
+    val base = when (r.unit) {
+        RepeatUnit.Day -> if (n == 1) stringResource(R.string.every_day) else stringResource(R.string.every_n_days, n)
+        RepeatUnit.Week -> if (n == 1) stringResource(R.string.every_week) else stringResource(R.string.every_n_weeks, n)
+        RepeatUnit.Month -> if (n == 1) stringResource(R.string.every_month) else stringResource(R.string.every_n_months, n)
+        RepeatUnit.Year -> if (n == 1) stringResource(R.string.every_year) else stringResource(R.string.every_n_years, n)
+    }
+    if (r.unit != RepeatUnit.Week || r.days.isEmpty()) return base
+    val locale = LocalConfiguration.current.locales[0]
+    return base + " · " + r.days.sorted().joinToString(", ") { DayOfWeek.of(it).getDisplayName(TextStyle.SHORT, locale) }
+}
+
+/**
+ * How often a task comes back: never, or every N days, weeks (on chosen days), months or years.
+ * Counted from [anchor], the reminder's date and time.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RepeatDialog(initial: Repeat?, anchor: LocalDateTime, onDismiss: () -> Unit, onSet: (Repeat?) -> Unit) {
+    val haptic = rememberHaptics()
+    var unit by remember { mutableStateOf(initial?.unit) }
+    var every by remember { mutableIntStateOf(initial?.every ?: 1) }
+    var days by remember { mutableStateOf(initial?.days?.ifEmpty { null } ?: setOf(anchor.dayOfWeek.value)) }
+    var fromDone by remember { mutableStateOf(initial?.fromDone ?: false) }
+    val locale = LocalConfiguration.current.locales[0]
+    val choice = unit?.let { Repeat(it, every, if (it == RepeatUnit.Week && !fromDone) days else emptySet(), anchor, fromDone) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Rounded.Repeat, null) },
+        title = { Text(stringResource(R.string.repeat)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(
+                        null to R.string.repeat_never,
+                        RepeatUnit.Day to R.string.repeat_daily,
+                        RepeatUnit.Week to R.string.repeat_weekly,
+                        RepeatUnit.Month to R.string.repeat_monthly,
+                        RepeatUnit.Year to R.string.repeat_yearly,
+                    ).forEach { (u, label) ->
+                        FilterChip(
+                            selected = unit == u,
+                            onClick = { haptic(HapticFeedbackType.SegmentTick); unit = u },
+                            label = { Text(stringResource(label)) },
+                        )
+                    }
+                }
+                if (choice != null) {
+                    // Every N: the interval, with what it reads like.
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { every-- }, enabled = every > 1) { Icon(Icons.Rounded.Remove, stringResource(R.string.less)) }
+                        Text(
+                            repeatLabel(choice.copy(days = emptySet())),
+                            style = MaterialTheme.typography.bodyLarge,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                        IconButton(onClick = { every++ }, enabled = every < 99) { Icon(Icons.Rounded.Add, stringResource(R.string.more)) }
+                    }
+                    // From the planned date (bins every Tuesday), or from when it's done (plants).
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(false to R.string.repeat_on_schedule, true to R.string.repeat_from_done).forEach { (v, label) ->
+                            FilterChip(
+                                selected = fromDone == v,
+                                onClick = { haptic(HapticFeedbackType.SegmentTick); fromDone = v },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                    if (unit == RepeatUnit.Week && !fromDone) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            (1..7).forEach { d ->
+                                val on = d in days
+                                FilterChip(
+                                    selected = on,
+                                    // At least one day stays chosen.
+                                    onClick = { if (!on || days.size > 1) days = if (on) days - d else days + d },
+                                    label = { Text(DayOfWeek.of(d).getDisplayName(TextStyle.SHORT, locale)) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSet(choice) }) { Text(stringResource(R.string.apply)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+private enum class ReminderPreset(@StringRes val label: Int, val at: () -> LocalDateTime) {
+    Evening(R.string.reminder_this_evening, { LocalDate.now().atTime(LocalTime.of(19, 0)) }),
+    Tomorrow(R.string.reminder_tomorrow, { LocalDate.now().plusDays(1).atTime(LocalTime.of(9, 0)) }),
+    NextWeek(R.string.reminder_next_week, { LocalDate.now().plusWeeks(1).atTime(LocalTime.of(9, 0)) }),
 }
 
 /** Full "new task" form, grown out of the + button (see the FAB in [TasksScreen]). */
@@ -547,10 +825,16 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
     var detail by remember { mutableStateOf("") }
     var accent by remember { mutableStateOf(defaultAccent) }
     var reminder by remember { mutableStateOf<LocalDateTime?>(null) }
+    var repeat by remember { mutableStateOf<Repeat?>(null) }
+    // A repeat counts from the reminder, and goes with it.
+    fun setReminder(at: LocalDateTime?) {
+        reminder = at
+        repeat = if (at == null) null else repeat?.copy(anchor = at)
+    }
     var tags by remember { mutableStateOf(emptyList<String>()) }
     var pickReminder by remember { mutableStateOf(false) }
     if (pickReminder) {
-        ReminderPicker(reminder, onDismiss = { pickReminder = false }) { reminder = it; pickReminder = false }
+        ReminderPicker(reminder, onDismiss = { pickReminder = false }) { setReminder(it); pickReminder = false }
     }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -558,32 +842,34 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("New task", style = MaterialTheme.typography.titleLarge, color = if (accent.isNone) MaterialTheme.colorScheme.onSurface else preview.strong)
+            Text(stringResource(R.string.new_task), style = MaterialTheme.typography.titleLarge, color = if (accent.isNone) MaterialTheme.colorScheme.onSurface else preview.strong)
+            fun add() {
+                if (text.isBlank()) return
+                haptic(HapticFeedbackType.Confirm)
+                store.addTask(text, detail, accent, reminder, tags, repeat)
+                onClose()
+            }
             OutlinedTextField(
                 text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus),
-                placeholder = { Text("What do you need to do?") }, singleLine = true,
+                placeholder = { Text(stringResource(R.string.new_task_placeholder)) }, singleLine = true,
+                // The keyboard can hide the buttons below: its Enter key adds the task too.
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { add() }),
             )
             OutlinedTextField(
                 detail, { detail = it }, Modifier.fillMaxWidth(),
-                placeholder = { Text("Short note (optional)") }, singleLine = true,
+                placeholder = { Text(stringResource(R.string.short_note_optional)) }, singleLine = true,
             )
-            Text("Color", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.color), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             AccentPicker(accent, { accent = it })
-            Text("Labels", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.labels), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LabelPicker(store, tags, { tags = it })
-            Text("Reminder", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ReminderChips(reminder, onChange = { reminder = it }, onPick = { pickReminder = true })
+            Text(stringResource(R.string.reminder), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            ReminderChips(reminder, onChange = ::setReminder, onPick = { pickReminder = true }, repeat = repeat, onRepeat = { repeat = it })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onClose) { Text("Cancel") }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
                 Spacer(Modifier.width(8.dp))
-                Button(
-                    onClick = {
-                        haptic(HapticFeedbackType.Confirm)
-                        store.addTask(text, detail, accent, reminder, tags)
-                        onClose()
-                    },
-                    enabled = text.isNotBlank(),
-                ) { Text("Add task") }
+                Button(onClick = ::add, enabled = text.isNotBlank()) { Text(stringResource(R.string.add_task)) }
             }
         }
     }
@@ -606,22 +892,22 @@ private fun ReminderPicker(initial: LocalDateTime?, onDismiss: () -> Unit, onPic
     if (step == 0) {
         DatePickerDialog(
             onDismissRequest = onDismiss,
-            confirmButton = { TextButton(onClick = { step = 1 }, enabled = dateState.selectedDateMillis != null) { Text("Next") } },
-            dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { step = 1 }, enabled = dateState.selectedDateMillis != null) { Text(stringResource(R.string.next)) } },
+            dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
         ) { DatePicker(dateState) }
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Time") },
+            title = { Text(stringResource(R.string.time)) },
             text = { TimePicker(timeState) },
             confirmButton = {
                 TextButton(onClick = {
                     val millis = dateState.selectedDateMillis ?: return@TextButton
                     val day = LocalDate.ofEpochDay(millis / 86_400_000L)
                     onPick(day.atTime(timeState.hour, timeState.minute))
-                }) { Text("Set reminder") }
+                }) { Text(stringResource(R.string.set_reminder)) }
             },
-            dismissButton = { TextButton(onClick = { step = 0 }) { Text("Back") } },
+            dismissButton = { TextButton(onClick = { step = 0 }) { Text(stringResource(R.string.back)) } },
         )
     }
 }
@@ -679,6 +965,7 @@ private fun NotificationToggle(vm: AppViewModel) {
         effects, label = "bellContent",
     )
     val track = content.copy(alpha = 0.3f)
+    val stateText = stringResource(if (on) R.string.bell_on else R.string.bell_off)
     // The header keeps the bell's size: the open pill grows to the left over the title's free
     // space, so the count beside the title never wraps.
     Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterEnd) {
@@ -697,7 +984,7 @@ private fun NotificationToggle(vm: AppViewModel) {
         modifier = Modifier
             .wrapContentWidth(Alignment.End, unbounded = true)
             .graphicsLayer { translationX = shake.value.dp.toPx() }
-            .semantics { stateDescription = if (on) "On" else "Off" },
+            .semantics { stateDescription = stateText },
     ) {
         Row(
             Modifier
@@ -715,14 +1002,14 @@ private fun NotificationToggle(vm: AppViewModel) {
             IconSwap(on) { isOn ->
                 Icon(
                     if (isOn) Icons.Rounded.NotificationsActive else Icons.Outlined.NotificationsNone,
-                    if (isOn) "Hide task notification" else "Show tasks in notifications",
+                    if (isOn) stringResource(R.string.hide_task_notification) else stringResource(R.string.show_task_notification),
                     Modifier.size(24.dp),
                 )
             }
             if (open) {
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    if (on) "Pinned to notifications" else "Notification off",
+                    if (on) stringResource(R.string.pinned_to_notifications) else stringResource(R.string.notification_off),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                 )
@@ -755,10 +1042,16 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
             AddRequest.tab = null
         }
     }
+    // A date in the text ("demain 18h", "friday 6pm") becomes the reminder; tapping the pill drops it.
+    val locale = LocalConfiguration.current.locales[0]
+    val parsed = remember(text) { QuickDate.parse(text, LocalDateTime.now(), dayFirst = locale.country != "US") }
+    var dateDropped by remember(parsed.at) { mutableStateOf(false) }
+    val reminder = parsed.at?.takeUnless { dateDropped }
     fun add() {
         if (text.isBlank()) return
         haptic(HapticFeedbackType.Confirm)
-        vm.addTask(text, "", vm.settings.defaultTaskAccent, null)
+        if (reminder != null && parsed.text.isNotBlank()) vm.addTask(parsed.text, "", vm.settings.defaultTaskAccent, reminder)
+        else vm.addTask(text, "", vm.settings.defaultTaskAccent, null)
         text = ""
     }
     // Focus lights the field up: a glow in the theme colors runs around its border.
@@ -815,18 +1108,51 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
                 keyboardActions = KeyboardActions(onDone = { add() }),
                 modifier = Modifier.weight(1f).focusRequester(requester).onFocusChanged { focused = it.isFocused },
                 decorationBox = { inner ->
-                    if (text.isEmpty()) Text("Quick task…", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (text.isEmpty()) Text(stringResource(R.string.quick_task), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     inner()
                 },
             )
+            parsed.at?.let { at ->
+                val label = quickDateLabel(at, locale)
+                val description = if (dateDropped) stringResource(R.string.quick_reminder_dropped, label) else stringResource(R.string.quick_reminder, label)
+                Surface(
+                    onClick = { haptic(HapticFeedbackType.SegmentTick); dateDropped = !dateDropped },
+                    shape = CircleShape,
+                    color = if (dateDropped) Color.Transparent else c.secondaryContainer,
+                    contentColor = if (dateDropped) c.onSurfaceVariant else c.onSecondaryContainer,
+                    border = if (dateDropped) BorderStroke(1.dp, c.outlineVariant) else null,
+                    modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = description },
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (dateDropped) Icons.Outlined.AlarmOff else Icons.Outlined.Alarm, null, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            textDecoration = if (dateDropped) TextDecoration.LineThrough else null,
+                        )
+                    }
+                }
+            }
             AnimatedVisibility(
                 text.isNotBlank(),
                 enter = popIn(),
                 exit = popOut(),
             ) {
-                FilledIconButton(onClick = ::add) { Icon(Icons.Rounded.Add, "Add task") }
+                FilledIconButton(onClick = ::add) { Icon(Icons.Rounded.Add, stringResource(R.string.add_task)) }
             }
         }
     }
 }
 
+/** "18:00" today, "Tue 18:00" this week, "24 Dec 9:00" later. */
+private fun quickDateLabel(at: LocalDateTime, locale: java.util.Locale): String {
+    val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), at.toLocalDate())
+    val pattern = when {
+        days == 0L -> "HH:mm"
+        days < 7 -> "EEE HH:mm"
+        else -> "d MMM HH:mm"
+    }
+    return at.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+}

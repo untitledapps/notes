@@ -1,5 +1,6 @@
 package app.untitlednotes.markdown
 
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.Code
@@ -14,19 +15,20 @@ import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import app.untitlednotes.R
 
 /** Buttons of the editor's formatting bar, in display order. */
-enum class FormatAction(val label: String, val icon: ImageVector) {
-    Heading("Heading", Icons.Rounded.Title),
-    Checkbox("Checklist", Icons.Rounded.CheckBox),
-    Bullet("Bulleted list", Icons.AutoMirrored.Rounded.FormatListBulleted),
-    Numbered("Numbered list", Icons.Rounded.FormatListNumbered),
-    Bold("Bold", Icons.Rounded.FormatBold),
-    Italic("Italic", Icons.Rounded.FormatItalic),
-    Strike("Strikethrough", Icons.Rounded.FormatStrikethrough),
-    Code("Code", Icons.Rounded.Code),
-    Quote("Quote", Icons.Rounded.FormatQuote),
-    Link("Link", Icons.Rounded.Link),
+enum class FormatAction(@StringRes val label: Int, val icon: ImageVector) {
+    Heading(R.string.format_heading, Icons.Rounded.Title),
+    Checkbox(R.string.format_checklist, Icons.Rounded.CheckBox),
+    Bullet(R.string.format_bullets, Icons.AutoMirrored.Rounded.FormatListBulleted),
+    Numbered(R.string.format_numbers, Icons.Rounded.FormatListNumbered),
+    Bold(R.string.format_bold, Icons.Rounded.FormatBold),
+    Italic(R.string.format_italic, Icons.Rounded.FormatItalic),
+    Strike(R.string.format_strike, Icons.Rounded.FormatStrikethrough),
+    Code(R.string.format_code, Icons.Rounded.Code),
+    Quote(R.string.format_quote, Icons.Rounded.FormatQuote),
+    Link(R.string.format_link, Icons.Rounded.Link),
 }
 
 /** Inserts or toggles markdown around the selection / on the selected lines. */

@@ -1,5 +1,8 @@
 package app.untitlednotes.ui.settings
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import app.untitlednotes.ui.notes.headline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -39,32 +42,34 @@ private fun daysLeft(deletedAt: Long, keep: Int): Int {
     return left.coerceAtLeast(0)
 }
 
+@Composable
 private fun leftLabel(deletedAt: Long, keep: Int) = when (val d = daysLeft(deletedAt, keep)) {
-    0 -> "Deleted for good today"
-    1 -> "1 day left"
-    else -> "$d days left"
+    0 -> stringResource(R.string.deleted_today)
+    else -> pluralStringResource(R.plurals.days_left, d, d)
 }
 
 /** Deleted notes and tasks, kept as long as the Trash setting says: restore or delete for good. */
 @Composable
 fun TrashScreen(vm: AppViewModel, onBack: () -> Unit) {
     val haptic = rememberHaptics()
-    SettingsPage("Trash", onBack) {
+    val notesTitle = stringResource(R.string.tab_notes)
+    val tasksTitle = stringResource(R.string.tab_tasks)
+    SettingsPage(stringResource(R.string.trash), onBack) {
         item(key = "intro") {
             Row(
                 Modifier.fillMaxWidth().padding(start = 8.dp, end = 0.dp, top = 4.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Kept ${daysLabel(vm.settings.trashDays)}",
+                    stringResource(R.string.kept_for, daysLabel(vm.settings.trashDays)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
                 if (vm.trashCount > 0) {
                     ConfirmDeleteButton(
-                        label = "Empty",
-                        armedLabel = "Delete all?",
+                        label = stringResource(R.string.trash_empty),
+                        armedLabel = stringResource(R.string.delete_all),
                         onConfirm = vm::emptyTrash,
                         requireConfirm = true,
                     )
@@ -72,11 +77,11 @@ fun TrashScreen(vm: AppViewModel, onBack: () -> Unit) {
             }
         }
         if (vm.trashCount == 0) {
-            item(key = "empty") { EmptyState(Icons.Outlined.DeleteOutline, "Trash is empty") }
+            item(key = "empty") { EmptyState(Icons.Outlined.DeleteOutline, stringResource(R.string.trash_is_empty)) }
         }
         if (vm.trashedNotes.isNotEmpty()) {
             settingsGroup(
-                "Notes",
+                notesTitle,
                 *vm.trashedNotes.map { t ->
                     @Composable {
                         TrashRow(
@@ -92,7 +97,7 @@ fun TrashScreen(vm: AppViewModel, onBack: () -> Unit) {
         }
         if (vm.trashedTasks.isNotEmpty()) {
             settingsGroup(
-                "Tasks",
+                tasksTitle,
                 *vm.trashedTasks.map { t ->
                     @Composable {
                         TrashRow(
@@ -118,10 +123,10 @@ private fun TrashRow(title: String, subtitle: String, accent: Accent, onRestore:
         )
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(title.ifBlank { "Untitled" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title.ifBlank { stringResource(R.string.untitled) }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
-        IconButton(onClick = onRestore) { Icon(Icons.Outlined.RestoreFromTrash, "Restore", tint = MaterialTheme.colorScheme.primary) }
-        IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteForever, "Delete for good", tint = MaterialTheme.colorScheme.error) }
+        IconButton(onClick = onRestore) { Icon(Icons.Outlined.RestoreFromTrash, stringResource(R.string.restore), tint = MaterialTheme.colorScheme.primary) }
+        IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteForever, stringResource(R.string.delete_for_good), tint = MaterialTheme.colorScheme.error) }
     }
 }

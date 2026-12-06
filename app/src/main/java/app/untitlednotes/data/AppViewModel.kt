@@ -1,6 +1,7 @@
 package app.untitlednotes.data
 
 import android.content.Context
+import app.untitlednotes.R
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -301,24 +302,19 @@ class AppStore(private val context: Context) {
         settings = b.settings.copy(onboarded = true, autoBackupFolder = settings.autoBackupFolder, lastBackupAt = settings.lastBackupAt)
         if (settings.modulesOn == 0) settings = settings.copy(notesOn = true, tasksOn = true, groceriesOn = true)
         ids.set(maxOf(ids.get(), maxId()))
-        return "${b.notes.size} notes, ${b.tasks.size} tasks, ${b.stores.size} stores, ${b.groceries.size} items"
+        val res = context.resources
+        return listOf(
+            res.getQuantityString(R.plurals.count_notes, b.notes.size, b.notes.size),
+            res.getQuantityString(R.plurals.count_tasks, b.tasks.size, b.tasks.size),
+            res.getQuantityString(R.plurals.count_stores, b.stores.size, b.stores.size),
+            res.getQuantityString(R.plurals.count_items, b.groceries.size, b.groceries.size),
+        ).joinToString(", ")
     }
 
     /** First launch: only a welcome note. Stores are all created by the user. */
     private fun seed() {
         notes += Note(
-            1, "Welcome",
-            """
-            # Untitled Notes
-            Notes support **bold**, *italic*, ~~strike~~ and `code`.
-
-            ## Checklists
-            - [ ] Tap a box to check it
-            - [x] Lists continue when you press Enter
-            - Plain bullets work too
-
-            > Use the formatting bar below to add styles without typing symbols.
-            """.trimIndent(),
+            1, context.getString(R.string.welcome_title), context.getString(R.string.welcome_body),
             accent = Accent.Purple, favorite = true,
         )
     }
@@ -361,22 +357,27 @@ class AppStore(private val context: Context) {
     /** Label names in the user's order (notes and tasks share them). */
     val allTags: List<String> by derivedStateOf { labels.map { it.name } }
 
-    fun addTask(text: String, detail: String, accent: Accent, reminder: LocalDateTime?, tags: List<String> = emptyList()) {
+    fun addTask(text: String, detail: String, accent: Accent, reminder: LocalDateTime?, tags: List<String> = emptyList(), repeat: Repeat? = null) {
         val order = if (settings.newTasksOnTop) (tasks.minOfOrNull { it.order } ?: 0) - 1
         else (tasks.maxOfOrNull { it.order } ?: 0) + 1
-        tasks.add(TaskItem(nextId(), text.trim(), detail.trim(), accent, reminder = reminder, order = order, tags = tags))
+        tasks.add(TaskItem(nextId(), text.trim(), detail.trim(), accent, reminder = reminder, order = order, tags = tags, repeat = repeat?.takeIf { reminder != null }))
     }
 
-    /** Completing keeps `order`, so un-completing puts the task back where it was. */
+    /**
+     * Completing keeps `order`, so un-completing puts the task back where it was. A repeating
+     * task isn't completed: it moves on to its next date.
+     */
     fun toggleTask(id: Long) {
         val i = tasks.indexOfFirst { it.id == id }
         if (i < 0) return
         val t = tasks[i]
-        tasks[i] = t.copy(done = !t.done, completedAt = if (t.done) null else System.currentTimeMillis())
+        tasks[i] = if (t.done) t.copy(done = false, completedAt = null) else complete(t)
     }
 
     /** Marks a task done (from a notification or a widget); a task already done stays as it is. */
-    fun completeTask(id: Long) = updateTask(id) { if (it.done) it else it.copy(done = true, completedAt = System.currentTimeMillis()) }
+    fun completeTask(id: Long) = updateTask(id) { if (it.done) it else complete(it) }
+
+    private fun complete(t: TaskItem): TaskItem = t.advanced() ?: t.copy(done = true, completedAt = System.currentTimeMillis())
 
     fun updateTask(id: Long, transform: (TaskItem) -> TaskItem) {
         val i = tasks.indexOfFirst { it.id == id }
@@ -501,7 +502,7 @@ class AppStore(private val context: Context) {
 
     fun addStore(name: String): Long {
         val id = nextId()
-        stores.add(Store(id, name.trim().ifEmpty { "New store" }, Accent.presets.drop(1).random()))
+        stores.add(Store(id, name.trim().ifEmpty { context.getString(R.string.new_store) }, Accent.presets.drop(1).random()))
         return id
     }
 
@@ -569,8 +570,18 @@ class AppStore(private val context: Context) {
             .take(4)
     }
 
+    /**
+     * A quantity typed with the name ("2 kg pommes") is taken out of it. An item already on
+     * the list (not in the cart) gets the quantities added up instead of a second line.
+     */
     fun addGrocery(storeId: Long, name: String, quantity: String, aisleId: Long?) {
-        groceries.add(GroceryItem(nextId(), storeId, name.trim(), quantity.trim(), aisleId))
+        val typed = Quantity.parse(name)
+        val n = typed.name
+        val q = quantity.trim().ifEmpty { typed.quantity }
+        if (n.isEmpty()) return
+        val i = groceries.indexOfFirst { it.storeId == storeId && !it.checked && it.name.trim().equals(n, ignoreCase = true) }
+        if (i >= 0) Quantity.merge(groceries[i].quantity, q)?.let { groceries[i] = groceries[i].copy(quantity = it); return }
+        groceries.add(GroceryItem(nextId(), storeId, n, q, aisleId))
     }
 
     fun toggleGrocery(id: Long) {

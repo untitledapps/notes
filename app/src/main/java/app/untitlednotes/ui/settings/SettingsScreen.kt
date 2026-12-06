@@ -1,5 +1,10 @@
 package app.untitlednotes.ui.settings
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import app.untitlednotes.data.MAX_BACKUP_BYTES
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.core.net.toUri
@@ -47,6 +52,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,6 +68,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BugReport
+import android.os.Build
 import androidx.compose.material.icons.outlined.Animation
 import androidx.compose.material.icons.outlined.BatteryChargingFull
 import androidx.compose.material.icons.outlined.BrightnessMedium
@@ -120,6 +128,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -164,13 +173,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private enum class AccentTarget(val title: String) { Note("Default note color"), Task("Default task color"), Seed("App color") }
+private enum class AccentTarget(@StringRes val title: Int) { Note(R.string.color_default_note), Task(R.string.color_default_task), Seed(R.string.color_app) }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, onLicenses: () -> Unit, onTrash: () -> Unit, onWhatsNew: () -> Unit, onEgg: () -> Unit = {}) {
     val s = vm.settings
     val context = LocalContext.current
+    val resources = LocalResources.current
     fun set(transform: (AppSettings) -> AppSettings) = vm.updateSettings(transform)
     var picking by remember { mutableStateOf<AccentTarget?>(null) }
     var pendingImport by remember { mutableStateOf<String?>(null) }
@@ -192,8 +202,8 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
         if (uri != null) {
             runCatching {
                 context.contentResolver.openOutputStream(uri)!!.bufferedWriter().use { it.write(vm.exportJson()) }
-            }.onSuccess { Toast.makeText(context, "Backup saved", Toast.LENGTH_SHORT).show() }
-                .onFailure { Toast.makeText(context, "Could not save the backup", Toast.LENGTH_LONG).show() }
+            }.onSuccess { Toast.makeText(context, resources.getString(R.string.backup_saved), Toast.LENGTH_SHORT).show() }
+                .onFailure { Toast.makeText(context, resources.getString(R.string.backup_not_saved), Toast.LENGTH_LONG).show() }
         }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -211,7 +221,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
                     out.toByteArray().decodeToString()
                 }
             }.getOrNull()
-            if (pendingImport == null) Toast.makeText(context, "This file is not an Untitled Notes backup", Toast.LENGTH_LONG).show()
+            if (pendingImport == null) Toast.makeText(context, resources.getString(R.string.not_a_backup), Toast.LENGTH_LONG).show()
         }
     }
     val scope = rememberCoroutineScope()
@@ -228,33 +238,40 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
     }
     val styled = s.colorSource == ColorSource.WallpaperStyled || s.colorSource == ColorSource.Custom
     val appearance = buildList<@Composable () -> Unit> {
-        add { ChoiceRow("Theme", ThemeMode.entries, s.themeMode, { it.label }) { v -> set { it.copy(themeMode = v) } } }
+        add { ChoiceRow(stringResource(R.string.theme), ThemeMode.entries, s.themeMode, { stringResource(it.label) }) { v -> set { it.copy(themeMode = v) } } }
         add { ColorSourceRow(s) { v -> set { it.copy(colorSource = v) } } }
         if (s.colorSource == ColorSource.Custom) {
-            add { SettingRow(AccentTarget.Seed.title, onClick = { picking = AccentTarget.Seed }) { AccentDot(s.seed) { picking = AccentTarget.Seed } } }
+            add { SettingRow(stringResource(AccentTarget.Seed.title), onClick = { picking = AccentTarget.Seed }) { AccentDot(s.seed) { picking = AccentTarget.Seed } } }
         }
         if (styled) {
             add { PaletteRow(s) { v -> set { it.copy(paletteStyle = v) } } }
-            add { ChoiceRow("Contrast", ContrastChoice.entries, s.contrast, { it.label }) { v -> set { it.copy(contrast = v) } } }
+            add { ChoiceRow(stringResource(R.string.contrast), ContrastChoice.entries, s.contrast, { stringResource(it.label) }) { v -> set { it.copy(contrast = v) } } }
         }
-        add { SwitchRow("Pure black", checked = s.pureBlack) { v -> set { it.copy(pureBlack = v) } } }
+        add { SwitchRow(stringResource(R.string.pure_black), checked = s.pureBlack) { v -> set { it.copy(pureBlack = v) } } }
     }
 
+    val appearanceTitle = stringResource(R.string.section_appearance)
+    val generalTitle = stringResource(R.string.section_general)
+    val notesTitle = stringResource(R.string.tab_notes)
+    val tasksTitle = stringResource(R.string.tab_tasks)
+    val groceriesTitle = stringResource(R.string.tab_groceries)
+    val widgetsTitle = stringResource(R.string.section_widgets)
+    val dataTitle = stringResource(R.string.section_data)
     val sections = rememberSettingsSections(
         mapOf(
-            "Appearance" to Icons.Outlined.Palette,
-            "General" to Icons.Outlined.Tune,
-            "Notes" to Icons.Outlined.EditNote,
-            "Tasks" to Icons.Outlined.TaskAlt,
-            "Groceries" to Icons.Outlined.ShoppingCart,
-            "Widgets" to Icons.Outlined.Widgets,
-            "Data" to Icons.Outlined.Storage,
+            appearanceTitle to Icons.Outlined.Palette,
+            generalTitle to Icons.Outlined.Tune,
+            notesTitle to Icons.Outlined.EditNote,
+            tasksTitle to Icons.Outlined.TaskAlt,
+            groceriesTitle to Icons.Outlined.ShoppingCart,
+            widgetsTitle to Icons.Outlined.Widgets,
+            dataTitle to Icons.Outlined.Storage,
         ),
     )
 
     val list = rememberLazyListState()
     sections.list = list
-    SettingsPage("Settings", onBack, state = list) { with(sections) {
+    SettingsPage(stringResource(R.string.tab_settings), onBack, state = list) { with(sections) {
         // Reminders may be late or missing: a card says so at the top. Nothing when all is fine.
         if (!notificationsOk || !batteryOk) item(key = "reliability") {
             ReliabilityCard(
@@ -264,55 +281,56 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
                 modifier = Modifier.animateItem(),
             )
         }
-        section("Appearance", *appearance.toTypedArray())
+        section(appearanceTitle, *appearance.toTypedArray())
         section(
-            "General",
-            { ChoiceRow("Open on", listOf(0, 1, 2).filter { s.moduleOn(it) }, s.startTab, { listOf("Notes", "Tasks", "Groceries")[it] }) { v -> set { it.copy(startTab = v) } } },
-            { SwitchRow("Hide navigation on scroll", checked = s.hideNavOnScroll) { v -> set { it.copy(hideNavOnScroll = v) } } },
-            { SwitchRow("Haptic feedback", checked = s.haptics) { v -> set { it.copy(haptics = v) } } },
-            { SwitchRow("Sound effects", checked = s.sounds) { v -> set { it.copy(sounds = v) }; if (v) Sounds.play(Sounds.Effect.TaskDone) } },
+            generalTitle,
+            { ChoiceRow(stringResource(R.string.open_on), listOf(0, 1, 2).filter { s.moduleOn(it) }, s.startTab, { stringResource(listOf(R.string.tab_notes, R.string.tab_tasks, R.string.tab_groceries)[it]) }) { v -> set { it.copy(startTab = v) } } },
+            { SwitchRow(stringResource(R.string.hide_nav_on_scroll), checked = s.hideNavOnScroll) { v -> set { it.copy(hideNavOnScroll = v) } } },
+            { SwitchRow(stringResource(R.string.haptic_feedback), checked = s.haptics) { v -> set { it.copy(haptics = v) } } },
+            { SwitchRow(stringResource(R.string.sound_effects), checked = s.sounds) { v -> set { it.copy(sounds = v) }; if (v) Sounds.play(Sounds.Effect.TaskDone) } },
         )
         // Each module section starts with its main switch; when it is off, the rest is greyed.
         // Read when tapped (not when drawn): two switches tapped together see each other's change.
         val last = { vm.settings.modulesOn == 1 }
         section(
-            "Notes",
-            { ModuleRow("Notes", s.notesOn, last) { v -> set { it.copy(notesOn = v) } } },
+            notesTitle,
+            { ModuleRow(notesTitle, s.notesOn, last) { v -> set { it.copy(notesOn = v) } } },
             *offWhen(!s.notesOn,
-            { ChoiceRow("Layout", listOf(1, 2), s.noteColumns, { if (it == 1) "List" else "Grid" }) { v -> set { it.copy(noteColumns = v) } } },
-            { ChoiceRow("Sort by", NoteSort.entries, s.noteSort, { it.label }) { v -> set { it.copy(noteSort = v) } } },
-            { ChoiceRow("Preview length", listOf(4, 9, 16), s.notePreviewLines, { when (it) { 4 -> "Short"; 9 -> "Medium"; else -> "Long" } }) { v -> set { it.copy(notePreviewLines = v) } } },
-            { SwitchRow("Formatting bar", checked = s.noteToolbar) { v -> set { it.copy(noteToolbar = v) } } },
-            { SettingRow(AccentTarget.Note.title, onClick = { picking = AccentTarget.Note }) { AccentDot(s.defaultNoteAccent) { picking = AccentTarget.Note } } },
+            { ChoiceRow(stringResource(R.string.layout), listOf(1, 2), s.noteColumns, { stringResource(if (it == 1) R.string.layout_list else R.string.layout_grid) }) { v -> set { it.copy(noteColumns = v) } } },
+            { ChoiceRow(stringResource(R.string.sort_by), NoteSort.entries, s.noteSort, { stringResource(it.label) }) { v -> set { it.copy(noteSort = v) } } },
+            { ChoiceRow(stringResource(R.string.preview_length), listOf(4, 9, 16), s.notePreviewLines, { stringResource(when (it) { 4 -> R.string.length_short; 9 -> R.string.length_medium; else -> R.string.length_long }) }) { v -> set { it.copy(notePreviewLines = v) } } },
+            { SwitchRow(stringResource(R.string.formatting_bar), checked = s.noteToolbar) { v -> set { it.copy(noteToolbar = v) } } },
+            { SettingRow(stringResource(AccentTarget.Note.title), onClick = { picking = AccentTarget.Note }) { AccentDot(s.defaultNoteAccent) { picking = AccentTarget.Note } } },
             ),
         )
         section(
-            "Tasks",
-            { ModuleRow("Tasks", s.tasksOn, last) { v -> set { it.copy(tasksOn = v) } } },
+            tasksTitle,
+            { ModuleRow(tasksTitle, s.tasksOn, last, silencesReminders = true) { v -> set { it.copy(tasksOn = v) } } },
             *offWhen(!s.tasksOn,
-            { SwitchRow("New tasks on top", checked = s.newTasksOnTop) { v -> set { it.copy(newTasksOnTop = v) } } },
-            { SettingRow(AccentTarget.Task.title, onClick = { picking = AccentTarget.Task }) { AccentDot(s.defaultTaskAccent) { picking = AccentTarget.Task } } },
-            { SwitchRow("Pin tasks to notifications", checked = s.persistentNotification, enabled = notificationsOk, help = "Your tasks as a silent notification. Check them off from there.") { v -> set { it.copy(persistentNotification = v) } } },
+            { SwitchRow(stringResource(R.string.new_tasks_on_top), checked = s.newTasksOnTop) { v -> set { it.copy(newTasksOnTop = v) } } },
+            { SettingRow(stringResource(AccentTarget.Task.title), onClick = { picking = AccentTarget.Task }) { AccentDot(s.defaultTaskAccent) { picking = AccentTarget.Task } } },
+            { SwitchRow(stringResource(R.string.pin_tasks), checked = s.persistentNotification, enabled = notificationsOk, help = stringResource(R.string.pin_tasks_help)) { v -> set { it.copy(persistentNotification = v) } } },
+            { SwitchRow(stringResource(R.string.precise_reminders), checked = s.preciseReminders, help = stringResource(R.string.precise_reminders_help)) { v -> set { it.copy(preciseReminders = v) } } },
             ),
         )
         section(
-            "Groceries",
-            { ModuleRow("Groceries", s.groceriesOn, last) { v -> set { it.copy(groceriesOn = v) } } },
+            groceriesTitle,
+            { ModuleRow(groceriesTitle, s.groceriesOn, last) { v -> set { it.copy(groceriesOn = v) } } },
             *offWhen(!s.groceriesOn,
-            { NavRow("Stores & aisles", onClick = onStores) },
-            { SwitchRow("Keep screen on while shopping", checked = s.keepScreenOnInGroceries) { v -> set { it.copy(keepScreenOnInGroceries = v) } } },
-            { SwitchRow("Check off everywhere", checked = s.cartEverywhere, help = "Checking an item also checks it in your other stores.") { v -> set { it.copy(cartEverywhere = v) } } },
+            { NavRow(stringResource(R.string.stores_and_aisles), onClick = onStores) },
+            { SwitchRow(stringResource(R.string.keep_screen_on), checked = s.keepScreenOnInGroceries) { v -> set { it.copy(keepScreenOnInGroceries = v) } } },
+            { SwitchRow(stringResource(R.string.check_off_everywhere), checked = s.cartEverywhere, help = stringResource(R.string.check_off_everywhere_help)) { v -> set { it.copy(cartEverywhere = v) } } },
             ),
         )
-        section("Widgets", *widgetRows(context, widgets).toTypedArray())
+        section(widgetsTitle, *widgetRows(context, widgets).toTypedArray())
         section(
-            "Data",
+            dataTitle,
             {
                 SwitchRow(
-                    "Automatic backup",
-                    if (s.autoBackupFolder == null) "Daily, keeps the last ${AutoBackup.KEEP}"
-                    else "Daily to ${folderLabel(s.autoBackupFolder)} · last: ${s.lastBackupAt?.let { backupDate(it) } ?: "not yet"}", s.autoBackupFolder != null,
-                    help = "Saves everything daily to a folder you pick. Keeps the last ${AutoBackup.KEEP}. Restore with Import.",
+                    stringResource(R.string.auto_backup),
+                    if (s.autoBackupFolder == null) stringResource(R.string.auto_backup_off, AutoBackup.KEEP)
+                    else stringResource(R.string.auto_backup_on, folderLabel(s.autoBackupFolder) ?: stringResource(R.string.the_folder), s.lastBackupAt?.let { backupDate(it) } ?: stringResource(R.string.not_yet)), s.autoBackupFolder != null,
+                    help = stringResource(R.string.auto_backup_help, AutoBackup.KEEP),
                 ) { on ->
                     if (on) pickFolder.launch(null) else {
                         set { it.copy(autoBackupFolder = null) }
@@ -321,17 +339,17 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
                 }
             },
             *if (s.autoBackupFolder != null) arrayOf<@Composable () -> Unit>({
-                NavRow("Back up now") {
+                NavRow(stringResource(R.string.back_up_now)) {
                     scope.launch {
                         runCatching { AutoBackup.runNow(context) }
-                            .onSuccess { Toast.makeText(context, "Saved $it", Toast.LENGTH_SHORT).show() }
-                            .onFailure { Toast.makeText(context, "Backup failed: choose the folder again", Toast.LENGTH_LONG).show() }
+                            .onSuccess { Toast.makeText(context, resources.getString(R.string.backup_saved_as, it), Toast.LENGTH_SHORT).show() }
+                            .onFailure { Toast.makeText(context, resources.getString(R.string.backup_failed), Toast.LENGTH_LONG).show() }
                     }
                 }
             }) else emptyArray(),
-            { NavRow("Export everything") { export.launch("untitled-notes-${LocalDate.now()}.json") } },
-            { NavRow("Import a backup") { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } },
-            { NavRow("Trash", if (vm.trashCount == 0) "Empty" else if (vm.trashCount == 1) "1 item" else "${vm.trashCount} items", onClick = onTrash) },
+            { NavRow(stringResource(R.string.export_everything)) { export.launch("untitled-notes-${LocalDate.now()}.json") } },
+            { NavRow(stringResource(R.string.import_backup)) { import.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } },
+            { NavRow(stringResource(R.string.trash), if (vm.trashCount == 0) stringResource(R.string.trash_empty) else pluralStringResource(R.plurals.trash_items, vm.trashCount, vm.trashCount), onClick = onTrash) },
             { TrashDurationRow(s.trashDays, vm::purgedBy) { v -> set { it.copy(trashDays = v) } } },
         )
         // About: always shown, at the very bottom.
@@ -343,7 +361,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
             ) {
                 Column {
                     AboutCard(context.app.versionName.ifEmpty { "?" }, onEgg, onWhatsNew, onLicenses)
-                    ChoiceRow("Show what's new", WhatsNewMode.entries, s.whatsNew, { it.label }) { v -> set { it.copy(whatsNew = v) } }
+                    ChoiceRow(stringResource(R.string.show_whats_new), WhatsNewMode.entries, s.whatsNew, { stringResource(it.label) }) { v -> set { it.copy(whatsNew = v) } }
                 }
             }
         }
@@ -352,24 +370,24 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
     pendingImport?.let { json ->
         AlertDialog(
             onDismissRequest = { pendingImport = null },
-            title = { Text("Replace everything?") },
-            text = { Text("Your notes, tasks, lists and settings are replaced by the ones in the backup. Export first to keep a copy of what you have now.") },
+            title = { Text(stringResource(R.string.replace_everything)) },
+            text = { Text(stringResource(R.string.replace_everything_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingImport = null
                     runCatching { vm.importJson(json) }
-                        .onSuccess { Toast.makeText(context, "Imported: $it", Toast.LENGTH_LONG).show() }
-                        .onFailure { Toast.makeText(context, "This file is not an Untitled Notes backup", Toast.LENGTH_LONG).show() }
-                }) { Text("Replace") }
+                        .onSuccess { Toast.makeText(context, resources.getString(R.string.imported, it), Toast.LENGTH_LONG).show() }
+                        .onFailure { Toast.makeText(context, resources.getString(R.string.not_a_backup), Toast.LENGTH_LONG).show() }
+                }) { Text(stringResource(R.string.replace)) }
             },
-            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text(stringResource(R.string.cancel)) } },
         )
     }
 
     picking?.let { target ->
         ModalBottomSheet(onDismissRequest = { picking = null }) {
             Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text(target.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
+                Text(stringResource(target.title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
                 val current = when (target) { AccentTarget.Note -> s.defaultNoteAccent; AccentTarget.Task -> s.defaultTaskAccent; AccentTarget.Seed -> s.seed }
                 AccentPicker(current, { a: Accent ->
                     set {
@@ -393,8 +411,8 @@ private fun ColorSourceRow(s: AppSettings, onSelect: (ColorSource) -> Unit) {
     val haptic = rememberHaptics()
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
         HelpTitle(
-            "Colors",
-            "Wallpaper: Android's colors. Styled: built from your wallpaper. Custom: built from a color you pick. Material: the standard Material 3 colors.",
+            stringResource(R.string.colors),
+            stringResource(R.string.colors_help),
             Modifier.padding(horizontal = 20.dp),
         )
         Row(
@@ -405,7 +423,7 @@ private fun ColorSourceRow(s: AppSettings, onSelect: (ColorSource) -> Unit) {
                 val scheme = remember(source, s.seed, s.paletteStyle, s.contrast, dark) {
                     appColorScheme(context, s.copy(colorSource = source, pureBlack = false), dark)
                 }
-                SwatchChip(scheme, source.label, source == s.colorSource) {
+                SwatchChip(scheme, stringResource(source.label), source == s.colorSource) {
                     haptic(HapticFeedbackType.SegmentTick)
                     onSelect(source)
                 }
@@ -436,6 +454,7 @@ private fun SwatchChip(scheme: ColorScheme, label: String, selected: Boolean, on
 }
 
 /** Notifications blocked or battery restricted: reminders may be missing or late. Each fix is one tap. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReliabilityCard(
     notificationsOk: Boolean,
@@ -453,11 +472,16 @@ private fun ReliabilityCard(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.NotificationsActive, null, tint = MaterialTheme.colorScheme.onErrorContainer)
                 Spacer(Modifier.width(16.dp))
-                Text("Reminders may be late", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                Text(stringResource(R.string.reminders_late), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
             }
-            Row(Modifier.padding(top = 12.dp, start = 40.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (!notificationsOk) FilledTonalButton(onClick = onNotifications) { Text("Allow notifications") }
-                if (!batteryOk) FilledTonalButton(onClick = onBattery) { Text("Battery") }
+            // Wraps when the buttons do not fit side by side (longer languages).
+            FlowRow(
+                Modifier.padding(top = 12.dp, start = 40.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (!notificationsOk) FilledTonalButton(onClick = onNotifications) { Text(stringResource(R.string.allow_notifications)) }
+                if (!batteryOk) FilledTonalButton(onClick = onBattery) { Text(stringResource(R.string.battery)) }
             }
         }
     }
@@ -471,7 +495,7 @@ private fun PaletteRow(s: AppSettings, onSelect: (PaletteChoice) -> Unit) {
         s.seedColor(if (s.colorSource == ColorSource.WallpaperStyled) wallpaperColor(context) else null)
     }
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
-        Text("Style", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 20.dp))
+        Text(stringResource(R.string.style), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(horizontal = 20.dp))
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -484,7 +508,7 @@ private fun PaletteRow(s: AppSettings, onSelect: (PaletteChoice) -> Unit) {
 @Composable
 private fun PaletteChip(seed: Color, choice: PaletteChoice, selected: Boolean, onClick: () -> Unit) {
     val scheme = rememberDynamicColorScheme(seedColor = seed, isDark = LocalIsDark.current, style = choice.toKolor())
-    SwatchChip(scheme, choice.label, selected, onClick)
+    SwatchChip(scheme, stringResource(choice.label), selected, onClick)
 }
 
 /** Where the code lives. */
@@ -511,6 +535,8 @@ private fun AboutCard(version: String, onEgg: () -> Unit, onWhatsNew: () -> Unit
         Image(
             painterResource(R.drawable.ic_launcher_foreground), null,
             Modifier
+                // A hidden toy: screen readers skip it.
+                .clearAndSetSemantics {}
                 .size(96.dp)
                 .clip(CircleShape)
                 .clickable(interactionSource = null, indication = null) {
@@ -533,44 +559,66 @@ private fun AboutCard(version: String, onEgg: () -> Unit, onWhatsNew: () -> Unit
                 .graphicsLayer { scaleX = bump.value; scaleY = bump.value; rotationZ = (bump.value - 1f) * 40f },
             colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onSurface),
         )
-        Text("Untitled Notes", style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Notes, tasks, groceries. That's it.",
+            stringResource(R.string.tagline),
             style = MaterialTheme.typography.bodyMedium, color = muted, textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 4.dp),
         )
-        Text("Version $version", style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 12.dp))
-        Text("Made with 💜 by Lythed*", style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 2.dp))
-        Text("* Human ideas, AI code.", style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.7f), modifier = Modifier.padding(top = 2.dp))
+        Text(stringResource(R.string.version, version), style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 12.dp))
+        Text(stringResource(R.string.made_by), style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 2.dp))
+        Text(stringResource(R.string.ai_note), style = MaterialTheme.typography.labelSmall, color = muted.copy(alpha = 0.7f), modifier = Modifier.padding(top = 2.dp))
         Button(
             onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, GITHUB_URL.toUri())) } },
             modifier = Modifier.padding(top = 20.dp),
         ) {
             Icon(painterResource(R.drawable.ic_github), null, Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
-            Text("Star on GitHub")
+            Text(stringResource(R.string.star_on_github))
         }
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = onWhatsNew) { Text("What's new") }
-            OutlinedButton(onClick = onLicenses) { Text("Licenses") }
+            FilledTonalButton(onClick = onWhatsNew) { Text(stringResource(R.string.whats_new)) }
+            OutlinedButton(onClick = onLicenses) { Text(stringResource(R.string.licenses)) }
+        }
+        TextButton(
+            onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUri(version))) } },
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
+            Icon(Icons.Rounded.BugReport, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.report_bug))
         }
     }
 }
 
-/** The backup folder as the user knows it ("Documents/Backups"), from its tree URI. */
-private fun folderLabel(uri: String?): String = runCatching {
-    DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifBlank { "the folder" }
-}.getOrDefault("the folder")
+/**
+ * GitHub's bug form with the app version and the phone already filled in. The browser sends it:
+ * the app itself still has no Internet access.
+ */
+private fun bugReportUri(version: String): Uri {
+    val maker = Build.MANUFACTURER.replaceFirstChar(Char::uppercase)
+    val phone = if (Build.MODEL.startsWith(Build.MANUFACTURER, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
+    return "$GITHUB_URL/issues/new".toUri().buildUpon()
+        .appendQueryParameter("template", "bug.yml")
+        .appendQueryParameter("version", version)
+        .appendQueryParameter("device", "$phone, Android ${Build.VERSION.RELEASE}")
+        .build()
+}
+
+/** The backup folder as the user knows it ("Documents/Backups"), from its tree URI; null if unknown. */
+private fun folderLabel(uri: String?): String? = runCatching {
+    DocumentsContract.getTreeDocumentId(Uri.parse(uri)).substringAfter(':').ifBlank { null }
+}.getOrNull()
 
 private fun backupDate(millis: Long): String =
     Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
         .format(DateTimeFormatter.ofPattern("d MMM, HH:mm"))
 
+@Composable
 internal fun daysLabel(days: Int) = when (days) {
-    1 -> "1 day"
-    365 -> "1 year"
-    180 -> "6 months"
-    else -> "$days days"
+    365 -> stringResource(R.string.duration_year)
+    180 -> stringResource(R.string.duration_6_months)
+    else -> pluralStringResource(R.plurals.days, days, days)
 }
 
 /**
@@ -585,9 +633,9 @@ private fun TrashDurationRow(days: Int, purgedBy: (Int) -> Int, onCommit: (Int) 
     var index by remember(days) { mutableIntStateOf(choices.indexOf(days).takeIf { it >= 0 } ?: choices.indexOf(30)) }
     var confirm by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     SliderRow(
-        "Keep deleted items",
+        stringResource(R.string.keep_deleted),
         value = index.toFloat(),
-        help = "Deleted notes and tasks can be restored until then.",
+        help = stringResource(R.string.keep_deleted_help),
         range = 0f..(choices.size - 1).toFloat(),
         steps = choices.size - 2,
         label = { daysLabel(choices[it.roundToInt().coerceIn(choices.indices)]) },
@@ -603,15 +651,12 @@ private fun TrashDurationRow(days: Int, purgedBy: (Int) -> Int, onCommit: (Int) 
         AlertDialog(
             onDismissRequest = back,
             icon = { Icon(Icons.Outlined.DeleteOutline, null) },
-            title = { Text("Delete ${if (lost == 1) "1 item" else "$lost items"}?") },
+            title = { Text(pluralStringResource(R.plurals.delete_items_title, lost, lost)) },
             text = {
-                Text(
-                    (if (lost == 1) "1 item in the trash is" else "$lost items in the trash are") +
-                        " older than ${daysLabel(chosen)}. They will be deleted for good now.",
-                )
+                Text(pluralStringResource(R.plurals.trash_older, lost, lost, daysLabel(chosen)))
             },
-            confirmButton = { TextButton(onClick = { confirm = null; onCommit(chosen) }) { Text("Delete") } },
-            dismissButton = { TextButton(onClick = back) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { confirm = null; onCommit(chosen) }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TextButton(onClick = back) { Text(stringResource(R.string.cancel)) } },
         )
     }
 }
@@ -627,9 +672,9 @@ private suspend fun placedWidgets(context: Context, vm: AppViewModel): List<Plac
         val number = (counts[type] ?: 0) + 1
         counts[type] = number
         val title = when (type) {
-            WidgetType.Tasks, WidgetType.Groceries -> "${type.title} widget" + if (number > 1) " $number" else ""
+            WidgetType.Tasks, WidgetType.Groceries -> context.getString(R.string.widget_named, context.getString(type.title)) + if (number > 1) " $number" else ""
             // A note widget is named by its note.
-            WidgetType.Note -> "Note widget" + (vm.widgetNote(settings.noteId)?.headline()?.ifBlank { null }?.let { " · $it" } ?: "")
+            WidgetType.Note -> context.getString(R.string.widget_note) + (vm.widgetNote(settings.noteId)?.headline()?.ifBlank { null }?.let { " · $it" } ?: "")
         }
         PlacedWidget(id, title)
     }
@@ -654,10 +699,10 @@ private fun widgetRows(context: Context, widgets: List<PlacedWidget>): List<@Com
     }
     val manager = AppWidgetManager.getInstance(context)
     if (!manager.isRequestPinAppWidgetSupported) {
-        return placed.ifEmpty { listOf { SettingRow("No widget yet", "Long-press the home screen › Widgets") } }
+        return placed.ifEmpty { listOf { SettingRow(stringResource(R.string.no_widget), stringResource(R.string.no_widget_help)) } }
     }
     val add = @Composable {
-        NavRow("Add a widget") {
+        NavRow(stringResource(R.string.add_widget)) {
             runCatching { manager.requestPinAppWidget(ComponentName(context, UntitledWidgetReceiver::class.java), null, null) }
         }
     }
@@ -674,7 +719,7 @@ private fun offWhen(off: Boolean, vararg rows: @Composable () -> Unit): Array<@C
  * buzzes, a short "nope" plays and a message says why for a few seconds.
  */
 @Composable
-private fun ModuleRow(module: String, checked: Boolean, last: () -> Boolean, onChange: (Boolean) -> Unit) {
+private fun ModuleRow(module: String, checked: Boolean, last: () -> Boolean, silencesReminders: Boolean = false, onChange: (Boolean) -> Unit) {
     val haptic = rememberHaptics()
     val shake = remember { Animatable(0f) }
     var refused by remember { mutableIntStateOf(0) }
@@ -699,17 +744,18 @@ private fun ModuleRow(module: String, checked: Boolean, last: () -> Boolean, onC
     val error = MaterialTheme.colorScheme.error
     Column(Modifier.graphicsLayer { translationX = shake.value.dp.toPx() }) {
         SettingRow(
-            "Use $module",
+            stringResource(R.string.use_module, module),
             when {
                 checked -> null
-                module == "Tasks" -> "Off: tab hidden, reminders silent"
-                else -> "Off: tab hidden"
+                silencesReminders -> stringResource(R.string.module_off_tasks)
+                else -> stringResource(R.string.module_off)
             },
             onClick = { set(!checked) },
+            checked = checked,
         ) {
             Switch(
                 checked = checked,
-                onCheckedChange = ::set,
+                onCheckedChange = null,
                 thumbContent = if (why) {
                     { Icon(Icons.Rounded.Lock, null, Modifier.size(SwitchDefaults.IconSize)) }
                 } else null,
@@ -724,7 +770,7 @@ private fun ModuleRow(module: String, checked: Boolean, last: () -> Boolean, onC
             Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.ErrorOutline, null, Modifier.size(18.dp), tint = error)
                 Spacer(Modifier.width(8.dp))
-                Text("At least one module must stay on", style = MaterialTheme.typography.labelLarge, color = error)
+                Text(stringResource(R.string.module_last), style = MaterialTheme.typography.labelLarge, color = error)
             }
         }
     }

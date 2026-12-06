@@ -8,6 +8,7 @@ import app.untitlednotes.widget.Widgets
 import app.untitlednotes.data.AppStore
 import app.untitlednotes.system.Notifications
 import app.untitlednotes.system.Reminders
+import app.untitlednotes.system.Shortcuts
 import app.untitlednotes.system.Sounds
 import app.untitlednotes.system.AutoBackup
 import kotlinx.coroutines.launch
@@ -55,12 +56,13 @@ class UntitledApp : Application() {
 
     /** Alarms, the ongoing notification and the tasks widget follow the task list. */
     suspend fun syncTasks() {
-        Reminders.sync(this, if (store.settings.tasksOn) store.tasks.toList() else emptyList())
+        Reminders.sync(this, if (store.settings.tasksOn) store.tasks.toList() else emptyList(), store.settings.preciseReminders)
         Notifications.updateOngoing(this, store)
         runCatching { Widgets.update(this, WidgetType.Tasks) }
     }
 
     suspend fun syncNotes() {
+        Shortcuts.update(this, store.settings) // also runs when a module is turned on or off
         runCatching { Widgets.update(this, WidgetType.Note) }
     }
 

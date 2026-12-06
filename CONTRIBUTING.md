@@ -39,3 +39,28 @@ Before opening one, run:
 ```
 
 and add a line to [CHANGELOG.md](CHANGELOG.md) under the next version.
+
+The interface tests (`app/src/androidTest`) run on a phone or an emulator, and on every pull
+request. To run them yourself, with one device connected:
+
+```sh
+./gradlew connectedDebugAndroidTest
+```
+
+They install a separate debug app (`io.github.untitledapps.notes.debug`), so the data of the app
+you use every day is left alone. With several devices connected, pick one with `ANDROID_SERIAL`.
+
+## Translations
+
+The app speaks English and French. Every text is in
+[`app/src/main/res/values/strings.xml`](app/src/main/res/values/strings.xml); each language has
+its own copy in `values-xx` (French: [`values-fr`](app/src/main/res/values-fr/strings.xml)).
+
+To fix a translation, edit that language's file. To add a language:
+
+1. Copy `values/strings.xml` to `values-xx/strings.xml` (`xx`: the language code, `pt-rBR` for
+   Brazilian Portuguese) and translate the texts, not the `name`s.
+2. Add the code to `localeFilters` in [`app/build.gradle.kts`](app/build.gradle.kts).
+
+Keep `%1$s`, `%d` and the Markdown symbols of `welcome_body` as they are. The changelog
+(What's new) stays in English.

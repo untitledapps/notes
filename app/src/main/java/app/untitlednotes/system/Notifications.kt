@@ -21,8 +21,12 @@ import app.untitlednotes.data.tasksLeft
 import app.untitlednotes.ui.theme.Accent
 
 object Notifications {
-    /** v2: the channel got the app's own reminder sound (a channel's sound can't change after creation). */
-    private const val REMINDERS = "reminders_v2"
+    /**
+     * A channel's sound can't change after creation, hence the versions. v2: the app's own reminder
+     * sound. v3: the sound named by name (raw/reminder): its number changes from one build to the
+     * next, and a channel left with an old number rings silently.
+     */
+    private const val REMINDERS = "reminders_v3"
     private const val ONGOING = "tasks_ongoing"
     private const val ONGOING_ID = 1
     const val EXTRA_TAB = "tab"
@@ -36,16 +40,18 @@ object Notifications {
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.deleteNotificationChannel("reminders")
+        listOf("reminders", "reminders_v2").forEach { nm.deleteNotificationChannel(it) }
+        val res = context.resources
         val sound = Uri.Builder()
             .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
             .authority(context.packageName)
-            .appendPath(R.raw.reminder.toString())
+            .appendPath(res.getResourceTypeName(R.raw.reminder))
+            .appendPath(res.getResourceEntryName(R.raw.reminder))
             .build()
         nm.createNotificationChannels(
             listOf(
-                NotificationChannel(REMINDERS, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "The reminders you set on tasks"
+                NotificationChannel(REMINDERS, context.getString(R.string.channel_reminders), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = context.getString(R.string.channel_reminders_desc)
                     setSound(
                         sound,
                         AudioAttributes.Builder()
@@ -54,8 +60,8 @@ object Notifications {
                             .build(),
                     )
                 },
-                NotificationChannel(ONGOING, "Task list", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Persistent notification with your tasks"
+                NotificationChannel(ONGOING, context.getString(R.string.channel_task_list), NotificationManager.IMPORTANCE_LOW).apply {
+                    description = context.getString(R.string.channel_task_list_desc)
                     setShowBadge(false)
                 },
             ),
@@ -65,7 +71,7 @@ object Notifications {
     private fun allowed(context: Context) = Reliability.notificationsAllowed(context)
 
     /** Opens the app straight on the Tasks tab. */
-    private fun openTasks(context: Context): PendingIntent = PendingIntent.getActivity(
+    fun openTasks(context: Context): PendingIntent = PendingIntent.getActivity(
         context, TAB_TASKS,
         Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -93,8 +99,8 @@ object Notifications {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(openTasks(context))
             .setAutoCancel(true)
-            .addAction(action(context, TaskActionReceiver.DONE, task.id, "Done"))
-            .addAction(action(context, TaskActionReceiver.SNOOZE, task.id, "In 1 hour"))
+            .addAction(action(context, TaskActionReceiver.DONE, task.id, context.getString(R.string.task_done)))
+            .addAction(action(context, TaskActionReceiver.SNOOZE, task.id, context.getString(R.string.snooze_1_hour)))
             .build()
         context.getSystemService(NotificationManager::class.java).notify(reminderId(task.id), n)
     }
@@ -126,7 +132,7 @@ object Notifications {
             nm.cancel(ONGOING_ID)
             return
         }
-        val summary = tasksLeft(active.size)
+        val summary = context.resources.tasksLeft(active.size)
 
         fun body(rows: Int): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.notif_tasks)
@@ -134,7 +140,7 @@ object Notifications {
             val rest = active.size - rows
             if (rest > 0) {
                 v.setViewVisibility(R.id.more, View.VISIBLE)
-                v.setTextViewText(R.id.more, "+ $rest more")
+                v.setTextViewText(R.id.more, context.resources.getQuantityString(R.plurals.more_tasks, rest, rest))
             }
             return v
         }
@@ -166,6 +172,7 @@ object Notifications {
         }
         r.setOnClickPendingIntent(R.id.row, openTasks(context))
         r.setOnClickPendingIntent(R.id.check, taskAction(context, TaskActionReceiver.DONE, t.id))
+        r.setContentDescription(R.id.check, context.getString(R.string.task_done_named, t.text))
         return r
     }
     // endregion

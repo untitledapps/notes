@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +47,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.dp
+import app.untitlednotes.R
 import app.untitlednotes.ui.theme.Accent
 import app.untitlednotes.ui.theme.colors
 import app.untitlednotes.ui.theme.swatch
@@ -66,12 +75,13 @@ fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit, modifier: Modifie
         items(Accent.presets) { accent ->
             Swatch(
                 selected = accent == selected,
+                label = accentName(accent),
                 background = if (accent.isNone) MaterialTheme.colorScheme.surfaceContainerHighest else accent.swatch(),
                 onClick = { haptic(HapticFeedbackType.SegmentTick); onSelect(accent) },
             ) { isSel ->
                 when {
-                    isSel -> Icon(Icons.Rounded.Check, "Selected", tint = if (accent.isNone) MaterialTheme.colorScheme.onSurface else Color.White)
-                    accent.isNone -> Icon(Icons.Rounded.FormatColorReset, "Default", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    isSel -> Icon(Icons.Rounded.Check, null, tint = if (accent.isNone) MaterialTheme.colorScheme.onSurface else Color.White)
+                    accent.isNone -> Icon(Icons.Rounded.FormatColorReset, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -79,11 +89,12 @@ fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit, modifier: Modifie
             val custom = !selected.isPreset
             Swatch(
                 selected = custom,
+                label = stringResource(R.string.custom_color),
                 background = if (custom) selected.swatch() else Color.Transparent,
                 brush = if (custom) null else rainbow,
                 onClick = { haptic(HapticFeedbackType.SegmentTick); showCustom = true },
             ) {
-                Icon(Icons.Rounded.Colorize, "Custom color", tint = Color.White, modifier = Modifier.size(20.dp))
+                Icon(Icons.Rounded.Colorize, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
     }
@@ -99,6 +110,7 @@ fun AccentPicker(selected: Accent, onSelect: (Accent) -> Unit, modifier: Modifie
 @Composable
 private fun Swatch(
     selected: Boolean,
+    label: String,
     background: Color,
     onClick: () -> Unit,
     brush: Brush? = null,
@@ -113,7 +125,8 @@ private fun Swatch(
             .clip(CircleShape)
             .then(if (brush != null) Modifier.background(brush) else Modifier.background(background))
             .border(ring, MaterialTheme.colorScheme.onSurface, CircleShape)
-            .clickable(onClick = onClick),
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) { content(selected) }
 }
@@ -128,25 +141,27 @@ fun ColorPickerDialog(initial: Accent, onDismiss: () -> Unit, onPick: (Accent) -
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Custom color") },
+        title = { Text(stringResource(R.string.custom_color)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 // Live preview of how a card looks with this color.
                 Surface(shape = RoundedCornerShape(20.dp), color = c.container, contentColor = c.onContainer, modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
-                        Text("Preview", style = MaterialTheme.typography.titleMedium)
-                        Text("Accent text", style = MaterialTheme.typography.labelLarge, color = c.strong)
+                        Text(stringResource(R.string.preview), style = MaterialTheme.typography.titleMedium)
+                        Text(stringResource(R.string.accent_text), style = MaterialTheme.typography.labelLarge, color = c.strong)
                     }
                 }
-                Text("Hue", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.hue), style = MaterialTheme.typography.labelLarge)
                 GradientSlider(
+                    label = stringResource(R.string.hue),
                     value = hue / 360f,
                     onValueChange = { hue = it * 360f },
                     brush = hueTrack,
                     thumb = accent.swatch(),
                 )
-                Text("Vividness", style = MaterialTheme.typography.labelLarge)
+                Text(stringResource(R.string.vividness), style = MaterialTheme.typography.labelLarge)
                 GradientSlider(
+                    label = stringResource(R.string.vividness),
                     value = (vivid - 0.15f) / 0.85f,
                     onValueChange = { vivid = 0.15f + it * 0.85f },
                     brush = Brush.horizontalGradient(listOf(Color.hsl(hue, 0.1f, 0.55f), Color.hsl(hue, 0.75f, 0.55f))),
@@ -154,13 +169,13 @@ fun ColorPickerDialog(initial: Accent, onDismiss: () -> Unit, onPick: (Accent) -
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onPick(accent) }) { Text("Apply") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onPick(accent) }) { Text(stringResource(R.string.apply)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
 
 @Composable
-private fun GradientSlider(value: Float, onValueChange: (Float) -> Unit, brush: Brush, thumb: Color) {
+private fun GradientSlider(label: String, value: Float, onValueChange: (Float) -> Unit, brush: Brush, thumb: Color) {
     val haptic = rememberHaptics()
     BoxWithConstraints(Modifier.fillMaxWidth().height(36.dp)) {
         val width = constraints.maxWidth.toFloat()
@@ -169,6 +184,12 @@ private fun GradientSlider(value: Float, onValueChange: (Float) -> Unit, brush: 
             Modifier
                 .fillMaxWidth()
                 .height(36.dp)
+                // Screen readers see a slider moved in steps of 5%.
+                .semantics {
+                    contentDescription = label
+                    progressBarRangeInfo = ProgressBarRangeInfo(value.coerceIn(0f, 1f), 0f..1f, steps = 19)
+                    setProgress { onValueChange(it.coerceIn(0f, 1f)); true }
+                }
                 .clip(CircleShape)
                 .pointerInput(width) { detectTapGestures { set(it.x); haptic(HapticFeedbackType.SegmentTick) } }
                 .pointerInput(width) { detectDragGestures(onDragStart = { set(it.x) }) { change, _ -> change.consume(); set(change.position.x) } },
@@ -189,8 +210,10 @@ private fun GradientSlider(value: Float, onValueChange: (Float) -> Unit, brush: 
 /** Small colored dot button (used in toolbars to show/change the current accent). */
 @Composable
 fun AccentDot(accent: Accent, onClick: () -> Unit) {
+    val name = stringResource(R.string.color_named, accentName(accent))
     Box(
-        Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onClick),
+        Modifier.size(48.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.change_color), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = name },
         contentAlignment = Alignment.Center,
     ) {
         Box(
@@ -198,4 +221,19 @@ fun AccentDot(accent: Accent, onClick: () -> Unit) {
                 .then(if (accent.isNone) Modifier.border(2.dp, MaterialTheme.colorScheme.outline, CircleShape) else Modifier.background(accent.swatch())),
         )
     }
+}
+
+/** What a screen reader calls a color. */
+@Composable
+fun accentName(accent: Accent): String = when (accent) {
+    Accent.None -> stringResource(R.string.color_default)
+    Accent.Red -> stringResource(R.string.color_red)
+    Accent.Orange -> stringResource(R.string.color_orange)
+    Accent.Yellow -> stringResource(R.string.color_yellow)
+    Accent.Green -> stringResource(R.string.color_green)
+    Accent.Teal -> stringResource(R.string.color_teal)
+    Accent.Blue -> stringResource(R.string.color_blue)
+    Accent.Purple -> stringResource(R.string.color_purple)
+    Accent.Pink -> stringResource(R.string.color_pink)
+    else -> stringResource(R.string.custom_color)
 }

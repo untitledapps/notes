@@ -1,5 +1,9 @@
 package app.untitlednotes.ui
 
+import androidx.annotation.StringRes
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.res.stringResource
+import app.untitlednotes.R
 import kotlinx.coroutines.delay
 import app.untitlednotes.data.moduleOn
 import androidx.compose.runtime.key
@@ -191,10 +195,10 @@ class Navigator(initial: List<Screen> = listOf(Screen.Home)) {
     }
 }
 
-private enum class Tab(val label: String, val icon: ImageVector, val selectedIcon: ImageVector) {
-    Notes("Notes", Icons.Outlined.EditNote, Icons.Rounded.EditNote),
-    Tasks("Tasks", Icons.Outlined.TaskAlt, Icons.Rounded.TaskAlt),
-    Groceries("Groceries", Icons.Outlined.ShoppingCart, Icons.Rounded.ShoppingCart),
+private enum class Tab(@StringRes val label: Int, val icon: ImageVector, val selectedIcon: ImageVector) {
+    Notes(R.string.tab_notes, Icons.Outlined.EditNote, Icons.Rounded.EditNote),
+    Tasks(R.string.tab_tasks, Icons.Outlined.TaskAlt, Icons.Rounded.TaskAlt),
+    Groceries(R.string.tab_groceries, Icons.Outlined.ShoppingCart, Icons.Rounded.ShoppingCart),
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -473,8 +477,8 @@ private fun BottomBar(pager: PagerState, tabs: List<Tab>, selected: Int, onSetti
                 },
             )
             Row(Modifier.fillMaxSize()) {
-                tabs.forEachIndexed { i, t -> BottomBarItem(t.label, t.icon, t.selectedIcon, i == selected, Modifier.weight(1f)) { onSelect(i) } }
-                BottomBarItem("Settings", Icons.Outlined.Settings, Icons.Rounded.Settings, selected = false, Modifier.weight(1f), onClick = onSettings)
+                tabs.forEachIndexed { i, t -> BottomBarItem(stringResource(t.label), t.icon, t.selectedIcon, i == selected, Modifier.weight(1f)) { onSelect(i) } }
+                BottomBarItem(stringResource(R.string.tab_settings), Icons.Outlined.Settings, Icons.Rounded.Settings, selected = false, Modifier.weight(1f), onClick = onSettings)
             }
         }
     }
@@ -490,7 +494,7 @@ private fun BottomBarItem(label: String, icon: ImageVector, selectedIcon: ImageV
     Column(
         modifier
             .fillMaxHeight()
-            .clickable(interaction, indication = null, role = Role.Tab, onClick = onClick)
+            .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
             .pressScale(interaction, 0.9f)
             .padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

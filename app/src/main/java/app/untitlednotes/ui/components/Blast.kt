@@ -1,6 +1,8 @@
 package app.untitlednotes.ui.components
 
+import android.content.res.Resources
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
@@ -28,6 +30,8 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -53,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import app.untitlednotes.R
 import app.untitlednotes.system.Sounds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -68,7 +73,7 @@ import kotlin.random.Random
  * happened and offers Undo for a few seconds.
  */
 @Stable
-class BlastState(private val scope: CoroutineScope) {
+class BlastState(private val scope: CoroutineScope, val resources: Resources) {
     internal class Event(val title: String, val sheetText: String, val onUndo: (() -> Unit)?, val papers: List<Color>, val ink: Color?)
 
     internal var event by mutableStateOf<Event?>(null)
@@ -108,6 +113,16 @@ class BlastState(private val scope: CoroutineScope) {
         }
     }
 
+    /** [show] with a title from the app's strings. */
+    fun show(
+        @StringRes title: Int,
+        subtitle: String? = null,
+        onUndo: (() -> Unit)? = null,
+        paper: Color? = null,
+        ink: Color? = null,
+        papers: List<Color> = emptyList(),
+    ) = show(resources.getString(title), subtitle, onUndo, paper, ink, papers)
+
     fun dismiss() {
         job?.cancel()
         job = scope.launch {
@@ -124,7 +139,8 @@ val LocalBlast = staticCompositionLocalOf<BlastState?> { null }
 @Composable
 fun rememberBlastState(): BlastState {
     val scope = rememberCoroutineScope()
-    return remember { BlastState(scope) }
+    val resources = LocalResources.current
+    return remember { BlastState(scope, resources) }
 }
 
 private class Strip(val fall: Float, val tilt: Float, val drift: Float)
@@ -250,7 +266,7 @@ fun BlastHost(state: BlastState) {
                 Text(event.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 event.onUndo?.let { undo ->
                     TextButton(onClick = { undo(); haptic(HapticFeedbackType.Confirm); state.dismiss() }) {
-                        Text("Undo", color = scheme.inversePrimary)
+                        Text(stringResource(R.string.undo), color = scheme.inversePrimary)
                     }
                 } ?: Box(Modifier.padding(vertical = 22.dp))
             }

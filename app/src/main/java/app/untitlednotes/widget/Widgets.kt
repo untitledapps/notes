@@ -17,6 +17,7 @@ import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import androidx.annotation.StringRes
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -56,8 +57,8 @@ import android.view.Gravity
  * Colors are the app's own (Settings › Look), for the day and the night.
  */
 
-internal enum class WidgetType(val key: String, val title: String, val tab: Int) {
-    Tasks("tasks", "Tasks", 1), Groceries("groceries", "Groceries", 2), Note("note", "Note", 0);
+internal enum class WidgetType(val key: String, @StringRes val title: Int, val tab: Int) {
+    Tasks("tasks", R.string.tab_tasks, 1), Groceries("groceries", R.string.tab_groceries, 2), Note("note", R.string.widget_notes, 0);
 
     fun isOn(store: AppStore) = when (this) {
         Tasks -> store.settings.tasksOn
@@ -327,8 +328,8 @@ private fun render(context: Context, type: WidgetType, settings: WidgetSettings,
     if (!type.isOn(store)) {
         val s = Style(context, store.settings, settings, Tint.None)
         return frame(
-            context, s, tabIntent(context, type.tab).activity(context), Header(type.title), emptyList(),
-            "${type.title} is turned off in Settings", size,
+            context, s, tabIntent(context, type.tab).activity(context), Header(context.getString(type.title)), emptyList(),
+            context.getString(R.string.widget_module_off, context.getString(type.title)), size,
         )
     }
     return when (type) {
@@ -347,14 +348,14 @@ private fun tasks(context: Context, settings: WidgetSettings, store: AppStore, s
     return frame(
         context, s, tabIntent(context, WidgetType.Tasks.tab).activity(context),
         Header(
-            "Tasks",
-            count = if (tasks.isEmpty()) null else "${tasks.size} left",
+            context.getString(R.string.tab_tasks),
+            count = if (tasks.isEmpty()) null else context.resources.getQuantityString(R.plurals.widget_left, tasks.size, tasks.size),
             shortCount = tasks.size.takeIf { it > 0 }?.toString(),
             progress = (tasks.size + done).takeIf { it > 0 }?.let { done.toFloat() / it },
             add = addIntent(context, WidgetType.Tasks.tab).activity(context),
         ),
         tasks.map { it.id to taskRow(context, s, store, it, details, settings.showLabels, isNarrow(size), openRow) },
-        empty = if (done > 0) "All done" else "Nothing to do",
+        empty = if (done > 0) context.getString(R.string.all_done) else context.getString(R.string.nothing_to_do),
         size = size,
     )
 }
@@ -411,17 +412,17 @@ private fun groceries(context: Context, settings: WidgetSettings, store: AppStor
     return frame(
         context, s, tabIntent(context, WidgetType.Groceries.tab).activity(context),
         Header(
-            "Groceries",
-            count = if (left == 0) null else "$left to buy",
+            context.getString(R.string.tab_groceries),
+            count = if (left == 0) null else context.resources.getQuantityString(R.plurals.widget_to_buy, left, left),
             shortCount = left.takeIf { it > 0 }?.toString(),
             progress = total.takeIf { it > 0 }?.let { (total - left).toFloat() / it },
             add = if (store.stores.isEmpty()) null else addIntent(context, WidgetType.Groceries.tab).activity(context),
         ),
         rows,
         empty = when {
-            store.stores.isEmpty() -> "Create a store in the app"
-            total > 0 -> "Everything is in the cart"
-            else -> "Nothing to buy"
+            store.stores.isEmpty() -> context.getString(R.string.create_store_in_app)
+            total > 0 -> context.getString(R.string.everything_in_cart)
+            else -> context.getString(R.string.nothing_to_buy)
         },
         size = size,
     )
@@ -438,12 +439,13 @@ private fun note(context: Context, settings: WidgetSettings, store: AppStore, si
     val s = Style(context, store.settings, settings, tint)
     val add = addIntent(context, WidgetType.Note.tab).activity(context)
     if (note == null) {
-        return frame(context, s, tabIntent(context, WidgetType.Note.tab).activity(context), Header("Notes", add = add), emptyList(), "No notes yet", size)
+        return frame(context, s, tabIntent(context, WidgetType.Note.tab).activity(context), Header(context.getString(R.string.tab_notes), add = add), emptyList(), context.getString(R.string.no_notes), size)
     }
     // Empty checklist lines are left out; several blank lines show as one gap.
     // The body as stored (not trimmed): a checkbox's position must match the note's text, or a
     // tap on it would toggle another character.
-    val lines = Markdown.lines(note.body)
+    // A locked note stays hidden on the home screen: its title only.
+    val lines = Markdown.lines(if (note.locked) context.getString(R.string.note_locked_widget) else note.body)
         .filterNot { it is NoteLine.Check && it.text.isBlank() }
     val checks = lines.filterIsInstance<NoteLine.Check>()
     val openRow = WidgetActions.fillIn(WidgetActions.OPEN_NOTE, note.id)
@@ -459,14 +461,14 @@ private fun note(context: Context, settings: WidgetSettings, store: AppStore, si
     return frame(
         context, s, noteIntent(context, note.id).activity(context),
         Header(
-            note.title.ifBlank { "Note" },
+            note.title.ifBlank { context.getString(R.string.widget_notes) },
             star = note.favorite,
             count = if (checks.isEmpty()) null else "${checks.count { it.checked }}/${checks.size}",
             progress = if (checks.isEmpty()) null else checks.count { it.checked }.toFloat() / checks.size,
             add = add,
         ),
         rows,
-        empty = "Empty note",
+        empty = context.getString(R.string.empty_note),
         size = size,
     )
 }
@@ -588,7 +590,8 @@ private fun row(
         // broadcast changes the data and the list follows.
         setCompoundButtonChecked(R.id.check, checked)
         tint(R.id.check, "setButtonTintList", check)
-        setContentDescription(R.id.check, if (checked) "Uncheck" else "Check")
+        // Named after its line: the system adds whether it is checked.
+        setContentDescription(R.id.check, text)
         if (onCheck != null) setOnCheckedChangeResponse(R.id.check, RemoteViews.RemoteResponse.fromFillInIntent(onCheck))
     }
     if (!detail.isNullOrBlank()) text(R.id.detail, detail, s.sp(12f), detailColor)
