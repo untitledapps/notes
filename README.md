@@ -14,7 +14,7 @@
 <a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/download-dark.svg" /><img src="docs/badges/download-light.svg" alt="Download the APK" height="52" /></picture></a>&nbsp;
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/untitledapps/notes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/obtainium-dark.svg" /><img src="docs/badges/obtainium-light.svg" alt="Get it on Obtainium" height="52" /></picture></a>
 
-[Features](#features) · [On purpose](#on-purpose) · [Privacy](#privacy) · [FAQ](#faq)
+[Features](#-features) · [On purpose](#-on-purpose) · [Privacy](#-privacy) · [FAQ](#-faq)
 
 An Android app for the small lists of everyday life. Everything stays on your phone.
 
@@ -28,27 +28,26 @@ An Android app for the small lists of everyday life. Everything stays on your ph
   </tr>
   <tr>
     <td valign="top"><b>📝 Notes</b><br />Markdown styled as you type, checklists you can tick, labels and favorites.</td>
-    <td valign="top"><b>📌 Tasks</b><br />Reminders you can check off or snooze right from the notification.</td>
+    <td valign="top"><b>✅ Tasks</b><br />Reminders you can check off or snooze right from the notification.</td>
     <td valign="top"><b>🛒 Groceries</b><br />One list per store, sorted by aisle, with quantities.</td>
   </tr>
 </table>
 </div>
 
-- **Widgets** for your Tasks, Grocery Lists, Notes. With plenty of options.
+- **Widgets that match your home screen**: tasks, a grocery list or a note, each with its own theme, tint, opacity and text size.
 - **Your data stays yours**: a trash, a daily backup to a folder you pick, and export or import as
   one file.
 - **Material 3 Expressive**, in your wallpaper's colors or one you choose.
 - **Only what you use**: Notes, Tasks and Groceries can each be turned off.
-- And many mores...
+- And much more.
 
-<h2 align="center">💥 On purpose</h2>
+<h2 align="center">☁️ On purpose</h2>
 
 Untitled Notes leaves things out, on purpose:
 
 - **No sync** and **no account**: nothing to sign up for, nothing to sign in to.
 - **No ads**, **no trackers**, **no subscription**.
 - **No AI features**: your notes are only read by you.
-- **No Internet**: the app doesn't even have the permission.
 
 <h2 align="center">🔒 Privacy</h2>
 
@@ -66,11 +65,11 @@ Untitled Notes leaves things out, on purpose:
 
 | ⚙️ Permission | ❔ Why |
 | --- | --- |
-| Notifications | Show Reminders, Persistent Tasks list if pinned. |
-| Alarms & Reminders | Ring Reminders at the exact time with not delay. |
-| Run at startup | Set Reminders again after the phone restarts. |
-| Ignore battery optimizations | Only if you allow it: Keeps Reminders on time on phones that stop apps in the background. |
-| Wake lock, Foreground Service, Network state | Added by Android's WorkManager library, which runs the Daily backup. Network state only tells whether a connection exists; without the Internet permission the app still cannot use it. |
+| Notifications | Show reminders, persistent Tasks list if pinned. |
+| Alarms & Reminders | Ring reminders at the exact time. |
+| Run at startup | Set reminders again after the phone restarts. |
+| Ignore battery optimizations | Only if you allow it: Keeps reminders on time on phones that stop apps in the background. |
+| Wake lock, Foreground Service, Network state | Added by Android's workManager library, which runs the daily backup. Network state only tells whether a connection exists; without the internet permission the app still cannot use it. |
 
 </details>
 
@@ -142,3 +141,4 @@ To build it or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
   <sub>Made with 💜 by <a href="https://github.com/Lythedd">Lythed</a>*</sub>
   <br />
   <sub><sub>* Human ideas, AI code. 🤖</sub></sub>
+</div>
