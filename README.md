@@ -16,10 +16,9 @@
 
 [Features](#features) · [On purpose](#on-purpose) · [Privacy](#privacy) · [FAQ](#faq)
 
-
 An Android app for the small lists of everyday life. Everything stays on your phone.
 
-## Features
+## ✨ Features
 
 <table>
   <tr>
@@ -28,19 +27,21 @@ An Android app for the small lists of everyday life. Everything stays on your ph
     <td align="center" width="33%"><img src="docs/screenshots/3_groceries.png" alt="Groceries" /></td>
   </tr>
   <tr>
-    <td valign="top"><b>Notes</b><br />Markdown styled as you type, checklists you can tick, labels and favorites.</td>
-    <td valign="top"><b>Tasks</b><br />Reminders you can check off or snooze right from the notification.</td>
-    <td valign="top"><b>Groceries</b><br />One list per store, sorted by aisle, with quantities.</td>
+    <td valign="top"><b>📝 Notes</b><br />Markdown styled as you type, checklists you can tick, labels and favorites.</td>
+    <td valign="top"><b>📌 Tasks</b><br />Reminders you can check off or snooze right from the notification.</td>
+    <td valign="top"><b>🛒 Groceries</b><br />One list per store, sorted by aisle, with quantities.</td>
   </tr>
 </table>
+</div>
 
-- **One widget** for your tasks, a grocery list or a note, at any size.
+- **Widgets** for your Tasks, Grocery Lists, Notes. With plenty of options.
 - **Your data stays yours**: a trash, a daily backup to a folder you pick, and export or import as
   one file.
 - **Material 3 Expressive**, in your wallpaper's colors or one you choose.
 - **Only what you use**: Notes, Tasks and Groceries can each be turned off.
+- And many mores...
 
-## On purpose
+<h2 align="center">💥 On purpose</h2>
 
 Untitled Notes leaves things out, on purpose:
 
@@ -49,7 +50,7 @@ Untitled Notes leaves things out, on purpose:
 - **No AI features**: your notes are only read by you.
 - **No Internet**: the app doesn't even have the permission.
 
-## Privacy
+<h2 align="center">🔒 Privacy</h2>
 
 - **No Internet permission**: the app cannot send anything anywhere.
 - **No cloud backup**: Android's cloud backup and phone-to-phone transfer are turned off.
@@ -63,17 +64,17 @@ Untitled Notes leaves things out, on purpose:
 
 <br />
 
-| Permission | Why |
+| ⚙️ Permission | ❔ Why |
 | --- | --- |
-| Notifications | Show reminders, and the task list if you pin it there. |
-| Alarms & reminders | Ring reminders at the exact minute, not a few minutes late. |
-| Run at startup | Set reminders again after the phone restarts. |
-| Ignore battery optimizations | Only if you allow it: keeps reminders on time on phones that stop apps in the background. |
-| Wake lock, foreground service, network state | Added by Android's WorkManager library, which runs the daily backup. Network state only tells whether a connection exists; without the Internet permission the app still cannot use it. |
+| Notifications | Show Reminders, Persistent Tasks list if pinned. |
+| Alarms & Reminders | Ring Reminders at the exact time with not delay. |
+| Run at startup | Set Reminders again after the phone restarts. |
+| Ignore battery optimizations | Only if you allow it: Keeps Reminders on time on phones that stop apps in the background. |
+| Wake lock, Foreground Service, Network state | Added by Android's WorkManager library, which runs the Daily backup. Network state only tells whether a connection exists; without the Internet permission the app still cannot use it. |
 
 </details>
 
-## FAQ
+<h2 align="center">📜 FAQ</h2>
 
 <details>
 <summary><b>How do I move to a new phone?</b></summary>
@@ -96,12 +97,12 @@ export everything by hand at any time.
 </details>
 
 <details>
-<summary><b>My reminders ring late. What can I do?</b></summary>
+<summary><b>My Reminders ring late. What can I do?</b></summary>
 
 <br />
 
-Allow **Alarms & reminders** for the app, and set its battery use to **Unrestricted**. Some phones
-stop apps in the background to save battery, which delays reminders.
+Allow **Alarms & Reminders** for the app, and set its battery use to **Unrestricted**. Some phones
+stop apps in the background to save battery, which delays Reminders.
 
 </details>
 
@@ -111,7 +112,7 @@ stop apps in the background to save battery, which delays reminders.
 <br />
 
 Sync needs the Internet and usually an account. The app has neither, so your lists never leave
-your phone. To copy them elsewhere, use Export and Import.
+your phone. To copy them elsewhere, use **Export** and **Import**.
 
 </details>
 
@@ -130,17 +131,14 @@ io.github.untitledapps.notes
 
 </details>
 
-## License
+<h2 align="center">📖 License</h2>
 
 Untitled Notes is free software, released under the [GNU General Public License v3.0](LICENSE).
 To build it or contribute, see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-&nbsp;
 
 <div align="center">
   <a href="https://github.com/untitledapps"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/mark-dark.png" /><img src="docs/mark-light.png" alt="untitled" width="36" /></picture></a>
   <br />
   <sub>Made with 💜 by <a href="https://github.com/Lythedd">Lythed</a>*</sub>
   <br />
-  <sub><sub>* Human ideas, AI code.</sub></sub>
-</div>
+  <sub><sub>* Human ideas, AI code. 🤖</sub></sub>
