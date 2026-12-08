@@ -20,6 +20,13 @@ class LabelsTest {
         assertEquals(listOf(null, "Work", "home", "art", "zen"), groups.map { it.first })
     }
 
+    @Test fun `tasks put the unlabeled ones last`() {
+        val items = listOf(Item("a"), Item("b", listOf("home")), Item("c"))
+        val groups = groupByFirstTag(items, untaggedLast = true) { it.tags }
+        assertEquals(listOf("home", null), groups.map { it.first })
+        assertEquals(listOf("a", "c"), groups[1].second.map { it.name })
+    }
+
     @Test fun `an item with several labels goes under the one ordered first`() {
         val items = listOf(Item("a", listOf("home", "work")))
         val groups = groupByFirstTag(items, order = listOf("work", "home")) { it.tags }

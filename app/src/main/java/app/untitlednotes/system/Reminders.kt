@@ -2,6 +2,7 @@ package app.untitlednotes.system
 
 import android.app.AlarmManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -11,6 +12,7 @@ import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 
 /** Exact one-off alarms for task reminders, kept in sync with the task list. */
 object Reminders {
@@ -60,6 +62,28 @@ object Reminders {
         prefs.edit { putStringSet(PENDING, pending(prefs).filterKeys { it != id }.map { (i, at) -> "$i:$at" }.toSet()) }
     }
 
+    /**
+     * Reminders showing in the notification shade. An app update or a restart wipes the app's
+     * notifications: these are put back (silently) after it, until done, snoozed or swiped away.
+     */
+    @Synchronized
+    fun showing(context: Context, id: Long, on: Boolean) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val ids = prefs.getStringSet(SHOWING, emptySet()).orEmpty()
+        val now = if (on) ids + id.toString() else ids - id.toString()
+        if (now != ids) prefs.edit { putStringSet(SHOWING, now) }
+    }
+
+    /** Shows again the reminders an update or a restart took away. */
+    fun restore(context: Context, tasks: List<TaskItem>) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = LocalDateTime.now()
+        prefs.getStringSet(SHOWING, emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.forEach { id ->
+            val task = tasks.firstOrNull { it.id == id && !it.done && it.reminder?.isAfter(now) == false }
+            if (task != null) Notifications.showReminder(context, task, quiet = true) else showing(context, id, false)
+        }
+    }
+
     /** Alarms set and not rung yet: task id to time. */
     private fun pending(prefs: android.content.SharedPreferences): Map<Long, Long> =
         prefs.getStringSet(PENDING, emptySet()).orEmpty().mapNotNull { e ->
@@ -68,6 +92,7 @@ object Reminders {
         }.toMap()
 
     private const val PENDING = "pending"
+    private const val SHOWING = "showing"
     private const val LATE_GRACE = 24 * 60 * 60 * 1000L
 
     private fun intent(context: Context, id: Long): PendingIntent = PendingIntent.getBroadcast(
@@ -81,21 +106,34 @@ class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(TaskActionReceiver.EXTRA_ID, -1)
         Reminders.rang(context, id)
-        val task = context.app.store.tasks.firstOrNull { it.id == id && !it.done } ?: return
+        val store = context.app.store
+        val task = store.tasks.firstOrNull { it.id == id && !it.done } ?: return
         Notifications.showReminder(context, task)
+        // Its time has come: the task list in the notification and the widget shows it late.
+        val pending = goAsync()
+        store.scope.launch {
+            try { store.onTasksChanged?.invoke() } finally { pending.finish() }
+        }
     }
 }
 
-/** "Done" and "In 1 hour" buttons on notifications. */
+/** "Done" and "In 1 hour" on reminders; "Add task" and "Unpin" on the task list. */
 class TaskActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getLongExtra(EXTRA_ID, -1)
+        // Swiped away: it stays away, even after an update or a restart.
+        if (intent.action == DISMISSED) { Reminders.showing(context, id, false); return }
         val app = context.app
         val pending = goAsync()
         app.store.scope.launch {
             try {
                 when (intent.action) {
                     DONE -> app.store.completeTask(id)
+                    // Typed in the notification; the dates read like in the quick task.
+                    ADD -> RemoteInput.getResultsFromIntent(intent)?.getCharSequence(EXTRA_TEXT)?.toString()?.trim()
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { app.store.addTypedTask(it, dayFirst = Locale.getDefault().country != "US") }
+                    UNPIN -> app.store.updateSettings { it.copy(persistentNotification = false) }
                     SNOOZE -> app.store.updateTask(id) { it.copy(reminder = LocalDateTime.now().plusHours(1).withSecond(0).withNano(0)) }
                 }
                 if (intent.action == DONE) Sounds.play(Sounds.Effect.TaskDone)
@@ -110,6 +148,10 @@ class TaskActionReceiver : BroadcastReceiver() {
     companion object {
         const val DONE = "app.untitlednotes.DONE"
         const val SNOOZE = "app.untitlednotes.SNOOZE"
+        const val ADD = "app.untitlednotes.ADD"
+        const val UNPIN = "app.untitlednotes.UNPIN"
+        const val DISMISSED = "app.untitlednotes.DISMISSED"
+        const val EXTRA_TEXT = "text"
         const val EXTRA_ID = "id"
     }
 }
@@ -123,7 +165,11 @@ class BootReceiver : BroadcastReceiver() {
         val pending = goAsync()
         app.store.scope.launch {
             // After an app update the widgets redraw with the new version.
-            try { app.syncTasks(); app.syncGroceries(); app.syncNotes() } finally { pending.finish() }
+            try {
+                app.syncTasks(); app.syncGroceries(); app.syncNotes()
+                // The update or the restart took the reminders that were showing: put them back.
+                Reminders.restore(context, app.store.tasks.toList())
+            } finally { pending.finish() }
         }
     }
 }

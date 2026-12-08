@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.util.lerp
 import kotlinx.coroutines.CoroutineScope
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 
@@ -147,7 +148,7 @@ fun PeekHost(state: PeekState) {
             content = {
                 Box(
                     Modifier
-                        .graphicsLayer { alpha = ((state.progress.value - 0.3f) / 0.6f).coerceIn(0f, 1f) }
+                        .graphicsLayer { alpha = contentAlpha(state.progress.value) }
                         .pointerInput(Unit) { detectTapGestures { } }, // taps inside never close
                 ) { content() }
             },
@@ -159,7 +160,12 @@ fun PeekHost(state: PeekState) {
                     val radius = lerp(startCorner, endCorner, p.coerceIn(0f, 1f))
                     val path = Path().apply { addRoundRect(RoundRect(r, CornerRadius(radius))) }
                     clipPath(path) {
-                        drawRect(if (state.gone) state.color.copy(alpha = state.color.alpha * p.coerceIn(0f, 1f)) else state.color, r.topLeft, r.size)
+                        // The color it grows from, only until the content covers it: left under
+                        // an opaque card, it showed as a thin line of the opposite color along
+                        // the smoothed edges.
+                        if (contentAlpha(p) < 1f) {
+                            drawRect(if (state.gone) state.color.copy(alpha = state.color.alpha * p.coerceIn(0f, 1f)) else state.color, r.topLeft, r.size)
+                        }
                         this@drawWithContent.drawContent()
                     }
                 },
@@ -167,11 +173,12 @@ fun PeekHost(state: PeekState) {
             val width = constraints.maxWidth - 2 * margin.toInt()
             val maxH = (constraints.maxHeight - top - bottom - 2 * margin).toInt().coerceAtLeast(0)
             val placeable = measurables.first().measure(Constraints(minWidth = width, maxWidth = width, maxHeight = maxH))
+            // On whole pixels, like the content placed in it: no sliver of background on an edge.
             val target = Rect(
                 Offset(
-                    margin,
+                    margin.toInt().toFloat(),
                     // At most to the bottom edge, at least below the status bar (wins on a tiny window).
-                    state.origin.top.coerceAtMost(constraints.maxHeight - bottom - margin - placeable.height).coerceAtLeast(top + margin),
+                    state.origin.top.coerceAtMost(constraints.maxHeight - bottom - margin - placeable.height).coerceAtLeast(top + margin).roundToInt().toFloat(),
                 ),
                 Size(width.toFloat(), placeable.height.toFloat()),
             )
@@ -182,12 +189,23 @@ fun PeekHost(state: PeekState) {
                     val c = target.center
                     Rect(c - Offset(target.width * 0.4f, target.height * 0.4f), c + Offset(target.width * 0.4f, target.height * 0.4f))
                 } else state.origin
-                val r = lerp(from, target, p)
-                cardRect = r
-                placeable.placeRelativeWithLayer(r.left.toInt(), r.top.toInt()) {
+                // The spring's bounce moves the card but never makes it bigger than its content:
+                // past the end, the edges would show the color it grew from.
+                val r = lerp(from, target, p.coerceAtMost(1f)).let { grown ->
+                    val shift = if (p > 1f) (target.topLeft - from.topLeft) * (p - 1f) else Offset.Zero
+                    grown.translate(shift)
+                }
+                val x = r.left.roundToInt()
+                val y = r.top.roundToInt()
+                // The clip follows the content's pixels exactly.
+                cardRect = Rect(Offset(x.toFloat(), y.toFloat()), r.size)
+                placeable.placeRelativeWithLayer(x, y) {
                     if (state.gone) alpha = p.coerceIn(0f, 1f)
                 }
             }
         }
     }
 }
+
+/** The card's content fades in over the second part of the opening. */
+private fun contentAlpha(progress: Float): Float = ((progress - 0.3f) / 0.6f).coerceIn(0f, 1f)

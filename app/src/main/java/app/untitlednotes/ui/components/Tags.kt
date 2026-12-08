@@ -1,11 +1,25 @@
 package app.untitlednotes.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.layout
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
 import app.untitlednotes.data.orderTags
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.changedToUp
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
@@ -19,6 +33,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.key
 import androidx.compose.ui.geometry.Offset
@@ -44,6 +59,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -66,6 +82,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +107,7 @@ private val spaces = Regex("""\s+""")
  * on the label's color. [large] is used for the group headers of the lists.
  */
 @Composable
-fun LabelPill(label: Label, modifier: Modifier = Modifier, large: Boolean = false, selected: Boolean = true) {
+fun LabelPill(label: Label, modifier: Modifier = Modifier, large: Boolean = false, selected: Boolean = true, showHidden: Boolean = false, plain: Boolean = false) {
     val c = label.accent.colors()
     val container = if (label.accent.isNone) MaterialTheme.colorScheme.surfaceContainerHighest else c.container
     val content = if (label.accent.isNone) MaterialTheme.colorScheme.onSurface else c.onContainer
@@ -102,17 +119,27 @@ fun LabelPill(label: Label, modifier: Modifier = Modifier, large: Boolean = fals
             .padding(horizontal = if (large) 12.dp else 9.dp, vertical = if (large) 6.dp else 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (label.emoji.isNotEmpty()) {
+        if (plain) {
+            // No dot: a group that isn't a label ("Other").
+        } else if (label.emoji.isNotEmpty()) {
             Text(label.emoji, style = if (large) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium)
         } else {
             Box(Modifier.size(if (large) 9.dp else 7.dp).clip(CircleShape).background(if (label.accent.isNone) MaterialTheme.colorScheme.outline else c.strong))
         }
-        Spacer(Modifier.width(if (large) 7.dp else 5.dp))
+        if (!plain) Spacer(Modifier.width(if (large) 7.dp else 5.dp))
         Text(
             label.name,
             style = if (large) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
             color = content.copy(alpha = if (selected) 1f else 0.6f),
         )
+        // Its tasks stay out of the pinned notification.
+        if (showHidden && label.hideInNotification) {
+            Spacer(Modifier.width(5.dp))
+            Icon(
+                Icons.Outlined.NotificationsOff, stringResource(R.string.hidden_from_notification),
+                Modifier.size(if (large) 15.dp else 12.dp), tint = content.copy(alpha = 0.7f),
+            )
+        }
     }
 }
 
@@ -132,8 +159,8 @@ fun LabelPills(labels: List<Label>, modifier: Modifier = Modifier, outline: Colo
 
 /** Group header of a list: the label as a larger pill. */
 @Composable
-fun LabelHeader(label: Label, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp, bottom = 8.dp)) { LabelPill(label, large = true) }
+fun LabelHeader(label: Label, modifier: Modifier = Modifier, showHidden: Boolean = false, plain: Boolean = false) {
+    Row(modifier.fillMaxWidth().padding(start = 4.dp, top = 16.dp, bottom = 8.dp)) { LabelPill(label, large = true, showHidden = showHidden, plain = plain) }
 }
 
 /**
@@ -165,6 +192,7 @@ fun LabelPicker(store: AppStore, tags: List<String>, onChange: (List<String>) ->
 /**
  * Pick labels for an item, and create / edit / delete labels. With [pick] off (Settings ›
  * Labels) it is only the form, opened on [start] (or a new label), and closes once done.
+ * With [manage] on there is no item: a tap on a label opens it for editing.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
@@ -175,6 +203,7 @@ fun LabelSheet(
     onDismiss: () -> Unit,
     pick: Boolean = true,
     start: Label? = null,
+    manage: Boolean = false,
 ) {
     val haptic = rememberHaptics()
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -193,6 +222,15 @@ fun LabelSheet(
     }
     fun startEdit(l: Label) { editing = l; name = l.name; emoji = l.emoji; accent = l.accent }
     fun has(n: String) = tags.any { it.equals(n, ignoreCase = true) }
+    // A label's gesture runs for as long as the sheet is open: it reads the item's labels as they
+    // are now, not as they were when it started (a label just created and picked).
+    val currentTags by rememberUpdatedState(tags)
+    val currentOnChange by rememberUpdatedState(onChange)
+    fun toggle(name: String) {
+        val on = currentTags.any { it.equals(name, ignoreCase = true) }
+        haptic(if (on) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+        currentOnChange(if (on) currentTags.filterNot { it.equals(name, ignoreCase = true) } else currentTags + name)
+    }
     fun deleteNow(l: Label) {
         store.deleteLabel(l.name)
         onChange(tags.filterNot { it.equals(l.name, ignoreCase = true) })
@@ -201,7 +239,10 @@ fun LabelSheet(
     // A label in use asks first (it comes off every note and task); an unused one just goes.
     fun removeLabel(l: Label) { if (store.labelUses(l.name) > 0) deleting = l else deleteNow(l) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+    // The label being dragged. Meanwhile the sheet itself can't be pulled: the end of a quick
+    // drag would otherwise reach it and make it bounce.
+    var dragKey by remember { mutableStateOf<String?>(null) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, sheetGesturesEnabled = dragKey == null) {
         Column(
             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -216,8 +257,19 @@ fun LabelSheet(
                 // Hold a label and drag it over another to move it there: this order is the order
                 // of the label groups in Notes and Tasks. Held without moving, it opens for editing.
                 val bounds = remember { mutableStateMapOf<String, Rect>() }
-                var dragKey by remember { mutableStateOf<String?>(null) }
                 var dragOffset by remember { mutableStateOf(Offset.Zero) }
+                // A label moved to another line can push the last one onto a new line, and the
+                // sheet, anchored at the bottom, would jump: while dragging the rows keep at least
+                // their height, and any change of height slides instead. Nothing is clipped, so
+                // the held label and its shadow stay whole.
+                var rowsHeight by remember { mutableIntStateOf(0) }
+                var keptHeight by remember { mutableStateOf<Int?>(null) }
+                val shownHeight = remember { Animatable(0f) }
+                val heightSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+                LaunchedEffect(rowsHeight, keptHeight) {
+                    val target = maxOf(rowsHeight, keptHeight ?: 0).toFloat()
+                    if (shownHeight.value == 0f) shownHeight.snapTo(target) else shownHeight.animateTo(target, heightSpec)
+                }
                 // The hint shows until a label has been dragged once.
                 val hinted = "labels" !in store.settings.seenHints
                 LaunchedEffect(dragKey != null) {
@@ -229,7 +281,19 @@ fun LabelSheet(
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    Modifier
+                        // Full width: only the height changes when labels move between lines.
+                        .fillMaxWidth()
+                        .layout { measurable, constraints ->
+                            val rows = measurable.measure(constraints)
+                            val height = shownHeight.value.roundToInt().takeIf { it > 0 } ?: rows.height
+                            layout(rows.width, height) { rows.place(0, 0) }
+                        }
+                        .onSizeChanged { rowsHeight = it.height },
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     store.labels.forEach { l ->
                         key(l.key) {
                             val on = has(l.name)
@@ -251,37 +315,49 @@ fun LabelSheet(
                                         shadowElevation = (lift - 1f) * 80.dp.toPx()
                                         shape = CircleShape
                                     }
+                                    // One gesture for all three: a tap picks the label; held, it opens for
+                                    // editing, or follows the finger if it moves. (Long press, then drag,
+                                    // with a separate click, let the release fall through as a tap.)
                                     .pointerInput(l.key) {
-                                        var moved = false
-                                        detectDragGesturesAfterLongPress(
-                                            onDragStart = {
-                                                haptic(HapticFeedbackType.LongPress)
-                                                dragKey = l.key; dragOffset = Offset.Zero; moved = false
-                                            },
-                                            onDrag = { change, amount ->
+                                        awaitEachGesture {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            val held = awaitLongPressOrCancellation(down.id)
+                                            if (held == null) {
+                                                val up = currentEvent.changes.firstOrNull { it.id == down.id }
+                                                if (up != null && up.changedToUp() && !up.isConsumed) {
+                                                    up.consume()
+                                                    if (manage) store.labels.firstOrNull { it.key == l.key }?.let(::startEdit) else toggle(l.name)
+                                                }
+                                                return@awaitEachGesture
+                                            }
+                                            haptic(HapticFeedbackType.LongPress)
+                                            dragKey = l.key; dragOffset = Offset.Zero
+                                            keptHeight = rowsHeight
+                                            var moved = false
+                                            val released = drag(held.id) { change ->
+                                                dragOffset += change.positionChange()
                                                 change.consume()
-                                                dragOffset += amount
                                                 if (dragOffset.getDistance() > viewConfiguration.touchSlop) moved = true
-                                                val me = bounds[l.key] ?: return@detectDragGesturesAfterLongPress
+                                                val me = bounds[l.key] ?: return@drag
                                                 val point = me.center + dragOffset
                                                 bounds.entries.firstOrNull { it.key != l.key && it.value.contains(point) }?.let {
                                                     haptic(HapticFeedbackType.SegmentTick)
                                                     store.moveLabel(l.key, it.key)
                                                 }
-                                            },
-                                            onDragEnd = {
-                                                val label = store.labels.firstOrNull { it.key == l.key }
-                                                if (label != null && !moved) startEdit(label)
-                                                dragKey = null; dragOffset = Offset.Zero
-                                            },
-                                            onDragCancel = { dragKey = null; dragOffset = Offset.Zero },
-                                        )
+                                            }
+                                            currentEvent.changes.forEach { it.consume() }
+                                            if (released && !moved) store.labels.firstOrNull { it.key == l.key }?.let(::startEdit)
+                                            dragKey = null; dragOffset = Offset.Zero
+                                            keptHeight = null
+                                        }
                                     }
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        haptic(if (on) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                                        onChange(if (on) tags.filterNot { it.equals(l.name, ignoreCase = true) } else tags + l.name)
-                                    },
+                                    .semantics {
+                                        role = if (manage) Role.Button else Role.Checkbox
+                                        if (!manage) selected = on
+                                        onClick { if (manage) startEdit(l) else toggle(l.name); true }
+                                        onLongClick { startEdit(l); true }
+                                    }
+                                    .clip(CircleShape),
                             ) {
                                 LabelPill(l, large = true, selected = on)
                             }
@@ -335,7 +411,9 @@ fun LabelSheet(
                     enabled = cleanTag(name).isNotEmpty(),
                     onClick = {
                         haptic(HapticFeedbackType.Confirm)
-                        val label = Label(cleanTag(name), accent, emoji)
+                        // Left out of the notification or not: set in Settings › Tasks, kept as it was.
+                        val kept = editing?.let { e -> store.labels.firstOrNull { it.key == e.key }?.hideInNotification } ?: false
+                        val label = Label(cleanTag(name), accent, emoji, kept)
                         val previous = editing?.name
                         store.saveLabel(label, previous)
                         // A new label goes on the item right away; a renamed one is renamed on it.

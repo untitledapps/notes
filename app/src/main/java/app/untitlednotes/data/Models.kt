@@ -62,6 +62,12 @@ data class TaskItem(
 data class Step(val id: Long, val text: String, val done: Boolean = false)
 
 /** The task with a new step at the end. */
+/** Its reminder has passed and it is still to do: shown in red in the app, the widget and the notification. */
+fun TaskItem.isLate(now: LocalDateTime = LocalDateTime.now()): Boolean = !done && reminder?.isBefore(now) == true
+
+/** "Mon 7 Dec, 20:33": a reminder in the list, the widget and the notification. */
+val ReminderFormat: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
+
 fun TaskItem.withStep(text: String): TaskItem =
     copy(steps = steps + Step((steps.maxOfOrNull { it.id } ?: 0) + 1, text.trim()))
 
@@ -101,7 +107,13 @@ data class GroceryItem(
  * name its color and an optional emoji shown instead of the dot.
  */
 @Serializable
-data class Label(val name: String, val accent: Accent = Accent.None, val emoji: String = "") {
+data class Label(
+    val name: String,
+    val accent: Accent = Accent.None,
+    val emoji: String = "",
+    /** Its tasks stay out of the pinned notification (daily vitamins and the like). */
+    val hideInNotification: Boolean = false,
+) {
     val key: String get() = name.lowercase()
 }
 
@@ -188,10 +200,13 @@ data class AppSettings(
     val defaultNoteAccent: Accent = Accent.None,
     val noteToolbar: Boolean = true,
     // Tasks
-    val newTasksOnTop: Boolean = true,
+    /** Tasks without a label under the label groups (true) or above them. */
+    val unlabeledTasksLast: Boolean = true,
     val defaultTaskAccent: Accent = Accent.None,
     /** Ongoing notification listing the tasks to do. */
     val persistentNotification: Boolean = false,
+    /** Tasks without a label in that notification (labels have their own say, see [Label]). */
+    val unlabeledInNotification: Boolean = true,
     /** Reminders set as alarm clocks: never held back by the system, but an alarm icon shows. */
     val preciseReminders: Boolean = false,
     // Groceries
@@ -211,8 +226,15 @@ data class AppSettings(
     val seenHints: Set<String> = emptySet(),
     /** Last version whose "What's new" was seen (for "After updates"). */
     val lastSeenVersion: String? = null,
+    /** The tour's step while it runs, so it picks up there if the app was closed meanwhile. */
+    val tourStep: Int? = null,
+    /** The sample task the tour made for its swipe, removed when the tour ends. */
+    val tourDemo: Long? = null,
 )
 // endregion
+
+/** The settings without the app's own bookkeeping: what reminders, notifications and widgets show. */
+fun AppSettings.shownPart(): AppSettings = copy(seenHints = emptySet(), lastSeenVersion = null, lastBackupAt = null, tourStep = null, tourDemo = null)
 
 /** Whether the module of a tab is on (0 Notes, 1 Tasks, 2 Groceries). */
 fun AppSettings.moduleOn(tab: Int): Boolean = when (tab) {

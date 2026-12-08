@@ -1,5 +1,10 @@
 package app.untitlednotes.ui.tasks
 
+import androidx.compose.foundation.gestures.animateScrollBy
+import app.untitlednotes.ui.tourTarget
+import app.untitlednotes.ui.Tour
+import app.untitlednotes.ui.components.FirstHint
+import app.untitlednotes.ui.components.Hints
 import app.untitlednotes.data.withStep
 import app.untitlednotes.data.updateStep
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,12 +45,7 @@ import app.untitlednotes.ui.components.addFabColor
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.SweepGradientShader
-import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.center
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
@@ -194,6 +194,7 @@ import app.untitlednotes.ui.components.LabelPicker
 import app.untitlednotes.ui.components.LabelPills
 import app.untitlednotes.data.AppStore
 import app.untitlednotes.data.groupByFirstTag
+import app.untitlednotes.data.Label
 import app.untitlednotes.ui.components.Burst
 import app.untitlednotes.ui.theme.shades
 import androidx.compose.ui.layout.positionInRoot
@@ -209,9 +210,32 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
+import app.untitlednotes.data.isLate
+import app.untitlednotes.data.ReminderFormat
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
+import kotlin.math.abs
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.text.font.FontWeight
+import java.time.Duration
+import app.untitlednotes.ui.components.glow
+import app.untitlednotes.ui.components.glowColors
+import app.untitlednotes.ui.components.LabelSheet
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.untitlednotes.ui.components.segmentShape
+import app.untitlednotes.ui.settings.NavRow
+import app.untitlednotes.ui.settings.NotificationLabelsRow
+import app.untitlednotes.ui.settings.SwitchRow
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import android.graphics.Matrix
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import app.untitlednotes.ui.AddRequest
@@ -221,7 +245,7 @@ private val TaskShape = RoundedCornerShape(20.dp)
 private const val FAB_KEY = "fab-new-task"
 
 @Composable
-fun TasksScreen(vm: AppViewModel) {
+fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
     val list = rememberLazyListState()
     // "+" on a Tasks widget: back to the top, where the quick field takes it (see QuickAdd).
     LaunchedEffect(AddRequest.tab) {
@@ -273,6 +297,26 @@ fun TasksScreen(vm: AppViewModel) {
                 }
             },
     ) {
+        // The tour's sample task, while the tour runs: brought into view for its swipe.
+        val tourSample = vm.settings.tourDemo?.takeIf { Tour.step != null }
+        LaunchedEffect(tourSample, active.size) {
+            if (active.none { it.id == tourSample }) return@LaunchedEffect
+            // Its place in the list: title, quick add, then each label's header and tasks.
+            val groups = groupByFirstTag(active, vm.allTags, untaggedLast = vm.settings.unlabeledTasksLast) { it.tags }
+            var index = 2
+            for ((tag, tasks) in groups) {
+                if (tag != null || groups.size > 1) index++
+                val j = tasks.indexOfFirst { it.id == tourSample }
+                if (j >= 0) { index += j; break }
+                index += tasks.size
+            }
+            if (list.layoutInfo.visibleItemsInfo.none { it.key == tourSample }) list.animateScrollToItem(index)
+            // Right on screen: the item, wherever its label put it.
+            list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == tourSample }?.let { item ->
+                val room = list.layoutInfo.viewportEndOffset - item.size
+                if (item.offset < 0 || item.offset > room * 2 / 3) list.animateScrollBy((item.offset - room / 3).toFloat())
+            }
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             state = list,
@@ -285,26 +329,40 @@ fun TasksScreen(vm: AppViewModel) {
                     subtitle = if (active.isEmpty() && done.isEmpty()) stringResource(R.string.no_tasks) else if (active.isEmpty()) stringResource(R.string.nothing_left) else pluralStringResource(R.plurals.tasks_left, active.size, active.size),
                     progress = (active.size + done.size).takeIf { it > 0 }?.let { done.size.toFloat() / it },
                 ) {
-                    NotificationToggle(vm)
+                    NotificationToggle(vm, onAllSettings = onTaskSettings)
                 }
             }
-            item(key = "quick-add", contentType = "quick-add") { QuickAdd(vm, Modifier.padding(bottom = 4.dp).onGloballyPositioned { quickBounds = it.boundsInRoot() }) }
+            item(key = "quick-add", contentType = "quick-add") { QuickAdd(vm, Modifier.padding(bottom = 4.dp).tourTarget(Tour.QUICK_TASK).onGloballyPositioned { quickBounds = it.boundsInRoot() }) }
             if (vm.tasks.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.all_clear))
                 }
             }
-            // Tasks to do, grouped by label: unlabeled first, then a header per label.
+            // Tasks to do, grouped by label: a header per label, and "No label" for the others
+            // (above or below the labels, a setting) as soon as there are labels too.
             var start = 0
-            groupByFirstTag(active, vm.allTags) { it.tags }.forEach { (tag, tasks) ->
+            val groups = groupByFirstTag(active, vm.allTags, untaggedLast = vm.settings.unlabeledTasksLast) { it.tags }
+            groups.forEach { (tag, tasks) ->
                 if (tag != null) {
                     item(key = "h-${tag.lowercase()}", contentType = "label") {
-                        LabelHeader(vm.label(tag), Modifier.animateItem())
+                        LabelHeader(vm.label(tag), Modifier.animateItem(), showHidden = vm.settings.persistentNotification)
+                    }
+                } else if (groups.size > 1) {
+                    item(key = "h-unlabeled", contentType = "label") {
+                        LabelHeader(
+                            Label(stringResource(R.string.no_label), hideInNotification = !vm.settings.unlabeledInNotification),
+                            Modifier.animateItem(), showHidden = vm.settings.persistentNotification, plain = true,
+                        )
                     }
                 }
                 val offset = start
                 itemsIndexed(tasks, key = { _, t -> t.id }, contentType = { _, _ -> "task" }) { i, task ->
-                    TaskRow(task, vm, Modifier.reorderable(this, reorder, task.id).enterStagger(i + offset, entrance), reorder, onComplete = { celebrate(task, it) })
+                    TaskRow(
+                        task, vm,
+                        Modifier.reorderable(this, reorder, task.id).enterStagger(i + offset, entrance)
+                            .then(if (task.id == tourSample) Modifier.tourTarget(Tour.TASK_ROW) else Modifier),
+                        reorder, onComplete = { celebrate(task, it) },
+                    )
                 }
                 start += tasks.size
             }
@@ -371,7 +429,7 @@ fun TasksScreen(vm: AppViewModel) {
     }
 }
 
-private val reminderFormat = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
+private val reminderFormat = ReminderFormat
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -393,6 +451,22 @@ private fun TaskRow(
     var shownDone by remember(task.id, task.done, task.reminder) { mutableStateOf(task.done) }
     var pending by remember(task.id, task.done, task.reminder) { mutableStateOf(false) }
     val contentAlpha by animateFloatAsState(if (shownDone) 0.6f else 1f, label = "alpha")
+    // Late: its reminder has passed and it is still to do. Turns on by itself when the time comes.
+    // A delay only counts while the phone is awake: back on screen, the app looks at the clock again.
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) { resumes++; onPauseOrDispose { } }
+    val late by produceState(task.isLate(), task.reminder, task.done, resumes) {
+        val at = task.reminder
+        if (at == null || task.done) { value = false; return@produceState }
+        val wait = Duration.between(LocalDateTime.now(), at).toMillis()
+        // A repeating task checked off moves to its next date: no longer late until then (the
+        // state keeps its old value across key changes, so it is set again here).
+        if (wait > 0) {
+            value = false
+            delay(wait)
+        }
+        value = true
+    }
     val toggle = {
         if (!pending) {
             pending = true
@@ -408,14 +482,100 @@ private fun TaskRow(
         }
     }
 
+    // Swipe a task to do to the left to complete it: past half its width it's done (a tick of
+    // the phone says so), short of that it springs back. Meanwhile the quick task's glow runs
+    // round it, brighter as it goes.
+    val swipeable = !task.done && reorder != null
+    var swipe by remember(task.id, task.done) { mutableFloatStateOf(0f) }
+    var doneCenter by remember { mutableStateOf(Offset.Zero) }
+    var rowWidth by remember { mutableIntStateOf(0) }
+    val progress = if (rowWidth == 0) 0f else (-swipe / (rowWidth / 2f)).coerceIn(0f, 1f)
+    val spin = remember { Animatable(0f) }
+    LaunchedEffect(swipe < 0f) {
+        if (swipe < 0f) while (true) spin.animateTo(spin.value + 360f, tween(2800, easing = LinearEasing))
+    }
+    val scope = rememberCoroutineScope()
+    val ring = glowColors()
+    val scheme = MaterialTheme.colorScheme
+    // Under the task: its own color a shade deeper, or the theme's when it has none.
+    val under = if (task.accent.isNone) scheme.primaryContainer else lerp(c.container, c.strong, 0.35f)
+    val onUnder = if (task.accent.isNone) scheme.onPrimaryContainer else c.onContainer
+    Box(
+        modifier
+            .onSizeChanged { rowWidth = it.width }
+            // Long-press and drag to reorder the tasks to do.
+            .then(if (reorder != null) Modifier.longPressDrag(reorder, task.id) else Modifier),
+    ) {
+    if (swipe < 0f) {
+        Row(
+            Modifier.matchParentSize().clip(TaskShape).background(under).padding(end = 24.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val pop by animateFloatAsState(if (progress >= 1f) 1.3f else 1f, MaterialTheme.motionScheme.fastSpatialSpec(), label = "pop")
+            Icon(Icons.Rounded.Check, null, Modifier.size(22.dp).onGloballyPositioned { doneCenter = it.boundsInRoot().center }.graphicsLayer { scaleX = pop; scaleY = pop; alpha = (progress * 1.6f).coerceAtMost(1f) }, tint = onUnder)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.task_done), style = MaterialTheme.typography.labelLarge, color = onUnder, modifier = Modifier.graphicsLayer { alpha = (progress * 1.6f).coerceAtMost(1f) })
+        }
+    }
     Surface(
         shape = TaskShape,
         color = c.container,
         contentColor = c.onContainer,
-        modifier = modifier
+        modifier = Modifier
             .peekSource("task-${task.id}")
-            // Long-press and drag to reorder the tasks to do.
-            .then(if (reorder != null) Modifier.longPressDrag(reorder, task.id) else Modifier),
+            .offset { IntOffset(swipe.roundToInt(), 0) }
+            .glow(ring, { progress }, { spin.value }, corner = 20.dp)
+            .then(
+                if (!swipeable) Modifier else Modifier.pointerInput(task.id) {
+                    // Read before the tabs (Initial pass: parents only see it after), and with a
+                    // slightly shorter slop than theirs: a move to the left is the task's from
+                    // its very start, so the tabs never take it. To the right, or up and down,
+                    // the gesture is left to the tabs and the list.
+                    val slop = viewConfiguration.touchSlop * 0.75f
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        var dx = 0f
+                        var dy = 0f
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                            if (!change.pressed || change.isConsumed) return@awaitEachGesture
+                            val d = change.positionChange()
+                            dx += d.x
+                            dy += d.y
+                            if (abs(dy) > slop && abs(dy) > abs(dx)) return@awaitEachGesture
+                            if (dx > slop) return@awaitEachGesture
+                            if (-dx > slop) { change.consume(); break }
+                        }
+                        swipe = (dx + slop).coerceAtMost(0f)
+                        var armed = false
+                        var released = false
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) { change.consume(); released = true; break }
+                            swipe = (swipe + change.positionChange().x).coerceIn(-rowWidth.toFloat(), 0f)
+                            change.consume()
+                            val now = rowWidth > 0 && -swipe >= rowWidth / 2f
+                            if (now != armed) {
+                                armed = now
+                                haptic(if (now) HapticFeedbackType.GestureThresholdActivate else HapticFeedbackType.SegmentTick)
+                            }
+                        }
+                        scope.launch {
+                            if (released && armed) {
+                                // The confetti bursts from the "Done" check, where the finger let go;
+                                // then the task slides out and goes to the done ones.
+                                Sounds.play(Sounds.Effect.TaskDone)
+                                onComplete(doneCenter)
+                                animate(swipe, -rowWidth * 1.1f, animationSpec = tween(220)) { v, _ -> swipe = v }
+                                vm.toggleTask(task.id)
+                            } else {
+                                animate(swipe, 0f, animationSpec = spring(0.6f, 500f)) { v, _ -> swipe = v }
+                            }
+                        }
+                    }
+                },
+            ),
     ) {
         Column {
             Row(
@@ -449,9 +609,18 @@ private fun TaskRow(
                                 if (task.reminder != null) Spacer(Modifier.width(10.dp))
                             }
                             task.reminder?.let {
-                                Icon(Icons.Rounded.Alarm, null, Modifier.size(14.dp), tint = c.strong)
+                                // Past its time and still to do: the line turns red.
+                                val error = MaterialTheme.colorScheme.error
+                                Icon(Icons.Rounded.Alarm, null, Modifier.size(14.dp), tint = if (late) error else c.strong)
                                 Spacer(Modifier.width(4.dp))
-                                Text(it.format(reminderFormat), style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f))
+                                if (late) {
+                                    Text(
+                                        stringResource(R.string.overdue, it.format(reminderFormat)),
+                                        style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = error,
+                                    )
+                                } else {
+                                    Text(it.format(reminderFormat), style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f))
+                                }
                                 task.repeat?.let { r ->
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.Rounded.Repeat, stringResource(R.string.repeats, repeatLabel(r)), Modifier.size(14.dp), tint = c.strong)
@@ -507,6 +676,7 @@ private fun TaskRow(
             }
         }
     }
+    }
 }
 
 /** Long-press card: edit everything about a task in place. */
@@ -555,7 +725,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                     )
                 }
             }
-            StepsEditor(task, c.strong, c.onContainer) { f -> vm.updateTask(id, f) }
+            StepsEditor(vm, task, c.strong, c.onContainer) { f -> vm.updateTask(id, f) }
             Column(Modifier.padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LabelPicker(vm, task.tags, { t -> vm.updateTask(id) { it.copy(tags = t) } })
                 AccentPicker(task.accent, { a -> vm.updateTask(id) { it.copy(accent = a) } })
@@ -594,7 +764,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
 
 /** The steps of a task in its card: check, rename, remove, and a line to add more. */
 @Composable
-private fun StepsEditor(task: TaskItem, strong: Color, ink: Color, update: ((TaskItem) -> TaskItem) -> Unit) {
+private fun StepsEditor(vm: AppViewModel, task: TaskItem, strong: Color, ink: Color, update: ((TaskItem) -> TaskItem) -> Unit) {
     val haptic = rememberHaptics()
     Column {
         task.steps.forEach { s ->
@@ -631,6 +801,7 @@ private fun StepsEditor(task: TaskItem, strong: Color, ink: Color, update: ((Tas
             update { it.withStep(new) }
             new = ""
         }
+        FirstHint(vm, Hints.TASK_STEPS, stringResource(R.string.hint_task_steps), show = task.steps.isEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = strong)
@@ -649,6 +820,7 @@ private fun StepsEditor(task: TaskItem, strong: Color, ink: Color, update: ((Tas
                     inner()
                 },
             )
+        }
         }
     }
 }
@@ -916,10 +1088,11 @@ private fun ReminderPicker(initial: LocalDateTime?, onDismiss: () -> Unit, onPic
  * Bell in the Tasks header: shows / hides the persistent task notification (asking for the
  * notification permission the first time if needed). Toggling it grows the button into a pill in the theme color
  * (like Clear in Completed): the icon swaps, the pill wiggles, says what happened and drains
- * a short bar, then folds back into the bell. Tapping the open pill flips it back.
+ * a short bar, then folds back into the bell. Tapping the open pill flips it back. Held, it
+ * opens [BellSheet] with the notification's settings.
  */
 @Composable
-private fun NotificationToggle(vm: AppViewModel) {
+private fun NotificationToggle(vm: AppViewModel, onAllSettings: () -> Unit) {
     val context = LocalContext.current
     val haptic = rememberHaptics()
     val on = vm.settings.persistentNotification
@@ -944,6 +1117,14 @@ private fun NotificationToggle(vm: AppViewModel) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) set(true) else Reliability.openNotificationSettings(context)
     }
+    // Turning it on asks for the permission first if needed (or opens the system settings).
+    fun flip(v: Boolean) = when {
+        !v || Reliability.notificationsAllowed(context) -> set(v)
+        Reliability.canAskForNotifications -> ask.launch(Reliability.NOTIFICATION_PERMISSION)
+        else -> Reliability.openNotificationSettings(context)
+    }
+    var sheet by remember { mutableStateOf(false) }
+    if (sheet) BellSheet(vm, ::flip, onAllSettings = { sheet = false; onAllSettings() }, onDismiss = { sheet = false })
     val colors = MaterialTheme.colorScheme
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
     val container by animateColorAsState(
@@ -966,28 +1147,33 @@ private fun NotificationToggle(vm: AppViewModel) {
     )
     val track = content.copy(alpha = 0.3f)
     val stateText = stringResource(if (on) R.string.bell_on else R.string.bell_off)
+    val longLabel = stringResource(R.string.task_notification)
     // The header keeps the bell's size: the open pill grows to the left over the title's free
     // space, so the count beside the title never wraps.
+    // Once the bell has been tapped and its pill has closed: holding it does more.
+    FirstHint(vm, Hints.BELL_HOLD, stringResource(R.string.hint_bell_hold), show = shown > 0 && !open, above = false) {
     Box(Modifier.size(48.dp), contentAlignment = Alignment.CenterEnd) {
     Surface(
-        onClick = {
-            val v = !on
-            when {
-                !v || Reliability.notificationsAllowed(context) -> set(v)
-                Reliability.canAskForNotifications -> ask.launch(Reliability.NOTIFICATION_PERMISSION)
-                else -> Reliability.openNotificationSettings(context)
-            }
-        },
         shape = CircleShape,
         color = container,
         contentColor = content,
         modifier = Modifier
             .wrapContentWidth(Alignment.End, unbounded = true)
             .graphicsLayer { translationX = shake.value.dp.toPx() }
+            // The bell itself, not the room kept for it: the spotlight is centred on it.
+            .tourTarget(Tour.BELL)
             .semantics { stateDescription = stateText },
     ) {
         Row(
             Modifier
+                // Tap: on / off. Long press: the notification's settings (labels shown in it…).
+                .combinedClickable(
+                    onLongClickLabel = longLabel,
+                    onLongClick = {
+                        haptic(HapticFeedbackType.LongPress); sheet = true
+                        if (Hints.BELL_HOLD !in vm.settings.seenHints) vm.updateSettings { it.copy(seenHints = it.seenHints + Hints.BELL_HOLD) }
+                    },
+                ) { flip(!on) }
                 .animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())
                 .drawBehind {
                     if (open) {
@@ -1015,6 +1201,7 @@ private fun NotificationToggle(vm: AppViewModel) {
                 )
             }
         }
+    }
     }
     }
 }
@@ -1070,32 +1257,14 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
         snapshotFlow { imeVisible }.drop(1).collect { if (!it) focus.clearFocus() }
     }
     val c = MaterialTheme.colorScheme
-    val ring = listOf(c.primary, c.tertiary, c.secondary, c.primary.copy(alpha = 0.2f), c.primary)
+    val ring = glowColors()
     Surface(
         shape = CircleShape,
         color = lerp(c.surfaceContainerHigh, c.primaryContainer, glow * 0.3f),
         modifier = modifier
             .fillMaxWidth()
             .height(52.dp)
-            .drawWithCache {
-                val mid = size.center
-                val shader = SweepGradientShader(mid, ring)
-                val brush = ShaderBrush(shader)
-                val turn = Matrix()
-                val radius = CornerRadius(size.height / 2)
-                val thin = 2.dp.toPx()
-                val wide = 7.dp.toPx()
-                onDrawWithContent {
-                    drawContent()
-                    if (glow > 0f) {
-                        turn.setRotate(spin.value, mid.x, mid.y)
-                        shader.setLocalMatrix(turn)
-                        // A soft halo under a crisp line, both following the turning colors.
-                        drawRoundRect(brush, Offset(wide / 2, wide / 2), Size(size.width - wide, size.height - wide), radius, alpha = glow * 0.22f, style = Stroke(wide))
-                        drawRoundRect(brush, Offset(thin / 2, thin / 2), Size(size.width - thin, size.height - thin), radius, alpha = glow, style = Stroke(thin))
-                    }
-                }
-            },
+            .glow(ring, { glow }, { spin.value }),
     ) {
         Row(Modifier.padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             BasicTextField(
@@ -1147,7 +1316,7 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
 }
 
 /** "18:00" today, "Tue 18:00" this week, "24 Dec 9:00" later. */
-private fun quickDateLabel(at: LocalDateTime, locale: java.util.Locale): String {
+internal fun quickDateLabel(at: LocalDateTime, locale: java.util.Locale): String {
     val days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), at.toLocalDate())
     val pattern = when {
         days == 0L -> "HH:mm"
@@ -1155,4 +1324,39 @@ private fun quickDateLabel(at: LocalDateTime, locale: java.util.Locale): String 
         else -> "d MMM HH:mm"
     }
     return at.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
+}
+
+/**
+ * Held bell: the pinned notification's settings without leaving Tasks. The switch, which labels
+ * it lists, the labels themselves, and a way on to the rest of the Tasks settings.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BellSheet(vm: AppViewModel, onPin: (Boolean) -> Unit, onAllSettings: () -> Unit, onDismiss: () -> Unit) {
+    var labels by remember { mutableStateOf(false) }
+    val on = vm.settings.persistentNotification
+    val card = MaterialTheme.colorScheme.surfaceContainer
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
+            Text(
+                stringResource(R.string.task_notification),
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(start = 8.dp, bottom = 16.dp),
+            )
+            Surface(shape = segmentShape(0, if (on) 2 else 1), color = card, modifier = Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {
+                SwitchRow(stringResource(R.string.pin_tasks), checked = on, help = stringResource(R.string.pin_tasks_help), onChange = onPin)
+            }
+            AnimatedVisibility(on) {
+                Surface(shape = segmentShape(1, 2), color = card, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) { NotificationLabelsRow(vm) }
+            }
+            Spacer(Modifier.height(16.dp))
+            Surface(shape = segmentShape(0, 2), color = card, modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
+                NavRow(stringResource(R.string.manage_labels)) { labels = true }
+            }
+            Surface(shape = segmentShape(1, 2), color = card, modifier = Modifier.fillMaxWidth()) {
+                NavRow(stringResource(R.string.all_task_settings), onClick = onAllSettings)
+            }
+        }
+    }
+    if (labels) LabelSheet(vm, emptyList(), {}, onDismiss = { labels = false }, manage = true)
 }

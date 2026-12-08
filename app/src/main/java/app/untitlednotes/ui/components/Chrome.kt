@@ -189,8 +189,13 @@ private fun WavyCount(progress: Float) {
         delay(RESAMPLE_MS)
         resample.intValue++
     }
+    // No dot at the end of the track, and no lone dot for the done part at 0: the round cap of
+    // an empty bar stays drawn otherwise.
+    val done = MaterialTheme.colorScheme.primary
     LinearWavyProgressIndicator(
         progress = { shown },
+        color = if (shown > 0.005f) done else Color.Transparent,
+        stopSize = 0.dp,
         amplitude = { resample.intValue; target.value },
         modifier = Modifier.width(112.dp),
     )

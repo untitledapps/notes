@@ -28,7 +28,7 @@ An Android app for the small lists of everyday life. Everything stays on your ph
   </tr>
   <tr>
     <td valign="top"><b>📝 Notes</b><br />Markdown styled as you type, checklists you can tick, labels and favorites.</td>
-    <td valign="top"><b>✅ Tasks</b><br />Reminders you can check off or snooze right from the notification.</td>
+    <td valign="top"><b>✅ Tasks</b><br />Reminders, repeats and steps. Check them off or snooze them right from the notification, or pin the whole list there.</td>
     <td valign="top"><b>🛒 Groceries</b><br />One list per store, sorted by aisle, with quantities.</td>
   </tr>
 </table>
@@ -144,6 +144,15 @@ items.
 
 Yes, in English or French: "Call Paul tomorrow 6pm", "Dentist in 3 days at 10am", "Gym on friday
 morning". The date shows up before you add the task; tap it to leave it out.
+
+</details>
+
+<details>
+<summary><b>Can I keep some tasks out of the notification?</b></summary>
+
+<br />
+
+Yes: hold the bell, then pick which labels show up. Handy for daily routines.
 
 </details>
 

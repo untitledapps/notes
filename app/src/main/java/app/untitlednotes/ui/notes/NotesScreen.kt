@@ -1,5 +1,7 @@
 package app.untitlednotes.ui.notes
 
+import app.untitlednotes.ui.tourTarget
+import app.untitlednotes.ui.Tour
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Lock
 import app.untitlednotes.system.NoteLock
@@ -186,6 +188,7 @@ fun NotesScreen(vm: AppViewModel, onOpen: (Long) -> Unit, onNew: () -> Unit) {
                 .align(Alignment.BottomEnd)
                 .fabLift()
                 .padding(16.dp)
+                .tourTarget(Tour.NOTES_ADD)
                 .sharedContainer("note-fab", MaterialTheme.shapes.large),
         )
     }

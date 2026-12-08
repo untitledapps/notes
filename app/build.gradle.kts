@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.baselineprofile)
 }
 
 /**
@@ -19,7 +20,7 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 /** Bump here for every release: MAJOR = breaking change (e.g. backup format), MINOR = features, PATCH = fixes. */
 object appVersion {
     const val major = 1
-    const val minor = 1
+    const val minor = 2
     const val patch = 0
 }
 
@@ -105,6 +106,10 @@ dependencies {
     implementation(libs.materialkolor)
     implementation(libs.work.runtime)
     implementation(libs.emoji.picker)
+    // Installs the startup profile below on phones that don't get it from the store.
+    implementation(libs.profileinstaller)
+    // The startup profile: the code compiled ahead at install (see the baselineprofile module).
+    baselineProfile(project(":baselineprofile"))
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)

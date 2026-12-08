@@ -1,5 +1,7 @@
 package app.untitlednotes.widget
 
+import app.untitlednotes.data.isLate
+import app.untitlednotes.data.ReminderFormat
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
@@ -287,6 +289,8 @@ private class Style(context: Context, app: AppSettings, private val settings: Wi
         { it.onPrimaryContainer.copy(alpha = 0.14f).compositeOver(it.primaryContainer) },
         { a, _ -> a.onContainer.copy(alpha = 0.14f).compositeOver(a.container) },
     )
+    /** A late task's reminder line. */
+    val error = pick({ it.error })
     val onPill = pick({ it.onSecondaryContainer }, { it.onPrimaryContainer }, { a, _ -> a.onContainer })
     /** The + button. */
     val button = pick({ it.primary }, { it.primary }, { a, _ -> a.strong })
@@ -341,7 +345,7 @@ private fun render(context: Context, type: WidgetType, settings: WidgetSettings,
 
 private fun tasks(context: Context, settings: WidgetSettings, store: AppStore, size: SizeF): RemoteViews {
     val s = Style(context, store.settings, settings, if (settings.tinted == true) Tint.App else Tint.None)
-    val tasks = store.activeTasks
+    val tasks = store.shownTasks
     val done = store.completedTasks.size
     val details = settings.showNotes && size.height >= 200f
     val openRow = WidgetActions.fillIn(WidgetActions.OPEN_TAB, WidgetType.Tasks.tab.toLong())
@@ -367,11 +371,13 @@ private fun tasks(context: Context, settings: WidgetSettings, store: AppStore, s
 private fun taskRow(context: Context, s: Style, store: AppStore, t: TaskItem, details: Boolean, showLabels: Boolean, narrow: Boolean, open: Intent): RemoteViews {
     val labels = store.labelsOf(t.tags)
     val first = labels.firstOrNull()
+    val late = t.isLate()
     return row(
         context, s, t.text, open,
         size = if (narrow) 13.5f else 15f,
-        detail = if (details) t.detail else null,
-        detailColor = if (t.accent.isNone) s.muted else t.accent.fixed(),
+        // Late: its reminder line in red, even when the notes aren't shown.
+        detail = if (late) context.getString(R.string.overdue, t.reminder!!.format(ReminderFormat)) else if (details) t.detail else null,
+        detailColor = if (late) s.error else if (t.accent.isNone) s.muted else t.accent.fixed(),
         check = if (t.accent.isNone) s.strong else t.accent.fixed(),
         onCheck = WidgetActions.fillIn(WidgetActions.CHECK_TASK, t.id),
         label = first?.takeIf { showLabels && !narrow }?.let { l ->

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.untitlednotes.system.Notifications
+import app.untitlednotes.system.Reminders
 import app.untitlednotes.system.Shortcuts
 import app.untitlednotes.data.WhatsNew
 import androidx.activity.ComponentActivity
@@ -53,10 +54,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readRequests(intent: Intent) {
+        Shortcuts.used(this, intent)
         intent.getIntExtra(Notifications.EXTRA_TAB, -1).takeIf { it >= 0 }?.let { requestedTab = it }
         intent.getLongExtra(Notifications.EXTRA_NOTE, -1).takeIf { it >= 0 }?.let { requestedNote = it }
         intent.getLongExtra(Notifications.EXTRA_STORE, -1).takeIf { it >= 0 }?.let { requestedStore = it }
         intent.getIntExtra(Notifications.EXTRA_ADD, -1).takeIf { it >= 0 }?.let { AddRequest.tab = it }
+        intent.getLongExtra(Notifications.EXTRA_SEEN, -1).takeIf { it >= 0 }?.let { Reminders.showing(this, it, false) }
     }
 
     private fun clearRequests(intent: Intent) {
@@ -64,6 +67,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Notifications.EXTRA_NOTE)
         intent.removeExtra(Notifications.EXTRA_STORE)
         intent.removeExtra(Notifications.EXTRA_ADD)
+        intent.removeExtra(Notifications.EXTRA_SEEN)
     }
 
     override fun onStart() {
