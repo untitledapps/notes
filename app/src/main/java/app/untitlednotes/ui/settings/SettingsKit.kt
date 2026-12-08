@@ -1,5 +1,6 @@
 package app.untitlednotes.ui.settings
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
@@ -164,6 +165,16 @@ class SettingsSections(open: List<String>) {
         state.animateScrollBy((header.offset - info.viewportStartOffset - top).toFloat(), MotionSpring)
     }
 
+    /** A section to open and bring into view as soon as it's drawn (asked from another screen). */
+    private var reveal by mutableStateOf<String?>(null)
+
+    /** Opens [title] alone and scrolls to it. */
+    fun openAndReveal(title: String) {
+        open.clear()
+        open.add(title)
+        reveal = title
+    }
+
     /** Opening a section folds the one open before: one at a time. */
     fun toggle(title: String) {
         if (!open.remove(title)) {
@@ -181,6 +192,8 @@ class SettingsSections(open: List<String>) {
             val scope = rememberCoroutineScope()
             val margin = with(LocalDensity.current) { 8.dp.roundToPx() }
             val rotation by animateFloatAsState(if (expanded) 180f else 0f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "chevron")
+            // Cleared once in view: clearing it first would stop this effect before it scrolls.
+            LaunchedEffect(reveal) { if (reveal == title) { focus(title, rows.size, margin); reveal = null } }
             val bottom by animateDpAsState(if (expanded) 4.dp else 24.dp, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "corner")
             Surface(
                 onClick = {

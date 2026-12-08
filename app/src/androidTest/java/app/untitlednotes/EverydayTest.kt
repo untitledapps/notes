@@ -1,5 +1,6 @@
 package app.untitlednotes
 
+import app.untitlednotes.ui.components.Hints
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -42,7 +43,7 @@ class EverydayTest {
     fun open() {
         // Past the welcome screen, no "What's new", every tab shown.
         store.updateSettings {
-            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true)
+            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true, seenHints = it.seenHints + "tour" + Hints.ALL, tourStep = null)
         }
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }

@@ -50,6 +50,17 @@ request. To run them yourself, with one device connected:
 They install a separate debug app (`io.github.untitledapps.notes.debug`), so the data of the app
 you use every day is left alone. With several devices connected, pick one with `ANDROID_SERIAL`.
 
+## Startup profile
+
+The `baselineprofile` module lists the code Android compiles ahead, at install, so the app opens
+and scrolls smoothly from the first launch. The result is committed in
+`app/src/release/generated/baselineProfiles/`. After big changes, regenerate it with an emulator or
+a phone (Android 13 or later) connected:
+
+```sh
+./gradlew :app:generateReleaseBaselineProfile
+```
+
 ## Translations
 
 The app speaks English and French. Every text is in

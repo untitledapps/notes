@@ -64,6 +64,9 @@
     <string name="channel_reminders_desc">Les rappels que tu mets sur tes tâches</string>
     <string name="channel_task_list">Liste des tâches</string>
     <string name="channel_task_list_desc">Une notification permanente avec tes tâches</string>
+    <string name="notif_add">Ajouter</string>
+    <string name="notif_add_hint">Nouvelle tâche, genre sport demain 18h</string>
+    <string name="notif_unpin">Désépingler</string>
     <string name="snooze_1_hour">Dans 1 h</string>
     <string name="format_heading">Titre</string>
     <string name="format_checklist">Liste à cocher</string>
@@ -108,6 +111,7 @@
     <string name="labels_hint">Appuie pour choisir · Maintiens pour modifier · Glisse pour trier</string>
     <string name="new_label">Nouvelle étiquette</string>
     <string name="edit_label">Modifier l’étiquette</string>
+    <string name="hidden_from_notification">Pas dans la notification</string>
     <string name="choose_emoji">Choisir un emoji</string>
     <string name="name">Nom</string>
     <string name="use_color_dot">Une pastille de couleur au lieu de l’emoji</string>
@@ -211,7 +215,15 @@
     <string name="search_every_store">Chercher dans tous les magasins</string>
     <string name="manage_stores">Gérer les magasins</string>
     <string name="no_stores">Aucun magasin pour l’instant</string>
-    <string name="create_store">Créer un magasin</string>
+    <string name="no_stores_body">Ajoute les magasins où tu vas : chacun a sa liste, triée par rayon si tu veux.</string>
+    <string-array name="usual_stores">
+        <item>Supermarché</item>
+        <item>Marché</item>
+        <item>Boulangerie</item>
+        <item>Pharmacie</item>
+        <item>Boucherie</item>
+        <item>Bricolage</item>
+    </string-array>
     <string name="add_item">Ajouter un article</string>
     <string name="list_empty">La liste est vide</string>
     <string name="in_cart_count">Dans le panier · %1$d</string>
@@ -301,11 +313,17 @@
     <string name="length_short">Court</string>
     <string name="length_medium">Moyen</string>
     <string name="length_long">Long</string>
-    <string name="new_tasks_on_top">Nouvelles tâches en haut</string>
+    <string name="unlabeled_tasks_place">Tâches sans label</string>
+    <string name="unlabeled_tasks_place_help">Au-dessus ou en dessous de tes labels, dans l’app, la notification et le widget. Une nouvelle tâche arrive toujours en haut de son groupe.</string>
+    <string name="at_top">En haut</string>
+    <string name="at_bottom">En bas</string>
     <string name="pin_tasks">Épingler les tâches dans les notifications</string>
     <string name="precise_reminders">Rappels sans retard</string>
     <string name="precise_reminders_help">Certains téléphones retardent les rappels de quelques minutes quand l’écran est éteint. Avec cette option, ils sont posés comme des alarmes : toujours pile à l’heure, mais selon le téléphone, une icône de réveil peut s’afficher dans la barre d’état et le prochain rappel apparaître comme ta prochaine alarme.</string>
     <string name="pin_tasks_help">Tes tâches dans une notification silencieuse, à cocher direct depuis là.</string>
+    <string name="in_notification">Dans la notification</string>
+    <string name="in_notification_help">Décoche un label pour garder ses tâches dans l’app seulement. Pratique pour les petits rituels du quotidien.</string>
+    <string name="no_label">Sans label</string>
     <string name="keep_screen_on">Garder l’écran allumé pendant les courses</string>
     <string name="check_off_everywhere">Cocher partout</string>
     <string name="check_off_everywhere_help">Cocher un article le coche aussi dans tes autres magasins.</string>
@@ -465,4 +483,40 @@
     <string name="show_steps">Voir les étapes</string>
     <string name="hide_steps">Masquer les étapes</string>
     <string name="steps_done">Étapes faites : %1$d sur %2$d</string>
+    <string name="overdue">En retard · %1$s</string>
+    <string name="task_notification">Notification des tâches</string>
+    <string name="manage_labels">Gérer les labels</string>
+    <string name="all_task_settings">Tous les réglages des tâches</string>
+    <string name="tour_invite_title">On fait le tour ?</string>
+    <string name="tour_invite_body">Une minute pour découvrir les gestes qui font gagner du temps. Tu pourras la revoir dans les Réglages.</string>
+    <string name="tour_start">C’est parti</string>
+    <string name="tour_decline">Non merci</string>
+    <string name="tour_next">Suivant</string>
+    <string name="tour_skip">Passer</string>
+    <string name="tour_done">C’est noté !</string>
+    <string name="tour_step">Visite, étape %1$d sur %2$d</string>
+    <string name="tour_replay">Revoir la visite</string>
+    <string name="tour_nav_title">Trois espaces, un geste</string>
+    <string name="tour_nav_body">Notes, tâches et courses. Glisse d’un écran à l’autre ou touche un onglet.</string>
+    <string name="tour_note_title">Une idée ?</string>
+    <string name="tour_note_body">Touche + pour écrire une note. Elle s’enregistre toute seule.</string>
+    <string name="tour_quick_title">Tâche rapide</string>
+    <string name="tour_quick_body">Écris-la avec une date, elle devient un rappel. Entrée, c’est fait.</string>
+    <string name="tour_swipe_title">Glisse pour cocher</string>
+    <string name="tour_swipe_body">Essaie : fais glisser cette tâche vers la gauche. Lâche avant la fin, elle revient.</string>
+    <string name="tour_bell_title">La cloche</string>
+    <string name="tour_bell_body">Touche-la pour épingler tes tâches dans tes notifs. Maintiens-la pour choisir les labels qui s’y affichent.</string>
+    <string name="tour_groceries_title">Les courses, rayon par rayon</string>
+    <string name="tour_groceries_body">Crée tes magasins et leurs rayons : ta liste suit ton chemin dans le magasin.</string>
+    <string name="tour_settings_title">Tout se règle ici</string>
+    <string name="tour_settings_body">Thème, labels, widgets, sauvegardes… et cette visite, si l’envie te reprend.</string>
+    <string name="tour_quick_demo">Appeler maman demain 18h</string>
+    <string name="tour_swipe_demo">Arroser les plantes</string>
+    <string name="tour_widget_title">Sur ton écran d’accueil</string>
+    <string name="tour_widget_body">Un widget affiche tes tâches, tes notes ou ta liste sans ouvrir l’app.</string>
+    <string name="tour_widget_add">Ajouter le widget</string>
+    <string name="hint_bell_hold">Reste appuyé sur la cloche pour choisir ce qui s’affiche dans la notif.</string>
+    <string name="hint_note_lock">Une note perso ? Verrouille-la : elle s’ouvrira avec ton empreinte ou ton code.</string>
+    <string name="hint_task_steps">Trop gros ? Découpe-la en étapes.</string>
+    <string name="hint_grocery_quantity">Tape la quantité avec le nom : « 2 kg pommes », « lait x3 ».</string>
 </resources>

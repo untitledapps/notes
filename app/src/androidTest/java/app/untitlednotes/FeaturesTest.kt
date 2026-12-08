@@ -1,8 +1,10 @@
 package app.untitlednotes
 
+import app.untitlednotes.ui.components.Hints
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -13,10 +15,13 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.untitlednotes.ui.theme.Accent
+import app.untitlednotes.ui.Tour
 import app.untitlednotes.data.WhatsNewMode
 import app.untitlednotes.data.withStep
 import org.junit.After
@@ -27,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /**
@@ -49,7 +55,7 @@ class FeaturesTest {
     @Before
     fun open() {
         store.updateSettings {
-            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true)
+            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true, seenHints = it.seenHints + "tour" + Hints.ALL, tourStep = null)
         }
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
@@ -152,5 +158,80 @@ class FeaturesTest {
         val items = store.groceries.filter { it.storeId == id }.associate { it.name to it.quantity }
         assertEquals(mapOf("Pommes $stamp" to "2 kg", "Lait $stamp" to "4"), items)
         assertTrue(store.groceries.none { it.storeId == id && it.name.contains("x3") })
+    }
+
+    /** The task's row: the clickable line that holds its text. */
+    private fun row(name: String) = hasText(name, substring = true) and hasClickAction() and hasAnyAncestor(hasText(name, substring = true)).not()
+
+    @Test
+    fun swipingATaskLeftCompletesIt() {
+        val name = "Swipe $stamp"
+        compose.runOnUiThread { store.addTask(name, "", Accent.None, null) }
+        tab("Tasks")
+        compose.waitUntilAtLeastOneExists(row(name), 5_000)
+        // Right edge to left edge: well past half the row.
+        compose.onNode(row(name)).performTouchInput { swipeLeft() }
+        compose.waitUntil(5_000) { task(name).done }
+    }
+
+    @Test
+    fun aShortSwipeSpringsBack() {
+        val name = "Almost $stamp"
+        compose.runOnUiThread { store.addTask(name, "", Accent.None, null) }
+        tab("Tasks")
+        compose.waitUntilAtLeastOneExists(row(name), 5_000)
+        // A quarter of the row, then let go: short of half, the task stays to do.
+        compose.onNode(row(name)).performTouchInput { swipeLeft(startX = right - 10f, endX = right - 10f - width / 4f) }
+        compose.waitForIdle()
+        Thread.sleep(800)
+        assertTrue(!task(name).done)
+    }
+
+    @Test
+    fun aLateTaskSaysSo() {
+        val name = "Late $stamp"
+        val soon = LocalDateTime.now().withSecond(0).withNano(0).plusHours(1)
+        compose.runOnUiThread {
+            store.addTask(name, "", Accent.None, soon)
+            store.addTask("Past $stamp", "", Accent.None, soon.minusHours(3))
+        }
+        tab("Tasks")
+        compose.waitUntilAtLeastOneExists(row("Past $stamp"), 5_000)
+        // Only the one whose time has passed reads "Overdue".
+        compose.onNode(row("Past $stamp")).assert(hasText("Overdue", substring = true))
+        compose.onNode(row(name)).assert(hasText("Overdue", substring = true).not())
+    }
+
+    @Test
+    fun aLateTaskMovedLaterIsNoLongerLate() {
+        val name = "Moved $stamp"
+        val past = LocalDateTime.now().withSecond(0).withNano(0).minusHours(2)
+        compose.runOnUiThread { store.addTask(name, "", Accent.None, past) }
+        tab("Tasks")
+        compose.waitUntilAtLeastOneExists(row(name), 5_000)
+        compose.onNode(row(name)).assert(hasText("Overdue", substring = true))
+        // What checking off a repeating task does: the reminder moves to its next date.
+        compose.runOnUiThread {
+            val id = store.tasks.first { it.text == name }.id
+            store.updateTask(id) { it.copy(reminder = past.plusDays(1)) }
+        }
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(row(name).and(hasText("Overdue", substring = true))).fetchSemanticsNodes().isEmpty()
+        }
+    }
+
+    @Test
+    fun theTourGoesOnWithARealFingerPress() {
+        compose.runOnUiThread { Tour.step = 0 }
+        compose.waitUntilAtLeastOneExists(hasText("Three spaces, one swipe"), 5_000)
+        // A finger moves a little while it presses: the button must still take it.
+        compose.onNode(hasText("Next") and hasClickAction()).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(6f, 4f))
+            up()
+        }
+        compose.waitUntilAtLeastOneExists(hasText("Got an idea?"), 5_000)
+        compose.onNode(hasText("Skip") and hasClickAction()).performClick()
+        compose.waitUntil(5_000) { Tour.step == null }
     }
 }

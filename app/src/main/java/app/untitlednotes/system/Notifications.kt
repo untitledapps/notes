@@ -4,11 +4,14 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.RemoteInput
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.view.View
+import android.content.res.ColorStateList
+import app.untitlednotes.data.isLate
 import android.widget.RemoteViews
 import android.net.Uri
 import androidx.compose.ui.graphics.toArgb
@@ -18,7 +21,6 @@ import app.untitlednotes.data.AppStore
 import app.untitlednotes.data.TaskItem
 import app.untitlednotes.ui.theme.swatch
 import app.untitlednotes.data.tasksLeft
-import app.untitlednotes.ui.theme.Accent
 
 object Notifications {
     /**
@@ -30,6 +32,8 @@ object Notifications {
     private const val ONGOING = "tasks_ongoing"
     private const val ONGOING_ID = 1
     const val EXTRA_TAB = "tab"
+    /** The reminder tapped to open the app. */
+    const val EXTRA_SEEN = "seen"
     /** Opens a note in the editor (the notes widget). */
     const val EXTRA_NOTE = "note"
     /** Opens Groceries on this store (the groceries widget). */
@@ -79,6 +83,16 @@ object Notifications {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** A reminder tapped: the Tasks tab, and the reminder is seen (it won't come back after an update). */
+    private fun openReminder(context: Context, taskId: Long): PendingIntent = PendingIntent.getActivity(
+        context, reminderId(taskId),
+        Intent(context, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(EXTRA_TAB, TAB_TASKS)
+            .putExtra(EXTRA_SEEN, taskId),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     /** "Done" or "In 1 hour" on a task, handled by [TaskActionReceiver]; one per task and action. */
     private fun taskAction(context: Context, action: String, taskId: Long): PendingIntent = PendingIntent.getBroadcast(
         context, (action.hashCode() * 31 + taskId).toInt(),
@@ -89,7 +103,8 @@ object Notifications {
     private fun action(context: Context, action: String, taskId: Long, label: String): Notification.Action =
         Notification.Action.Builder(null, label, taskAction(context, action, taskId)).build()
 
-    fun showReminder(context: Context, task: TaskItem) {
+    /** [quiet]: shown again after an update or a restart, without ringing a second time. */
+    fun showReminder(context: Context, task: TaskItem, quiet: Boolean = false) {
         if (!allowed(context)) return
         val n = Notification.Builder(context, REMINDERS)
             .setSmallIcon(R.drawable.ic_stat_untitled)
@@ -97,47 +112,54 @@ object Notifications {
             .setContentText(task.detail.ifBlank { null })
             .apply { if (!task.accent.isNone) setColor(task.accent.swatch().toArgb()) }
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(openTasks(context))
+            .setContentIntent(openReminder(context, task.id))
             .setAutoCancel(true)
+            // Shown again quietly: a group that never alerts (what "silent" does under the hood).
+            .apply { if (quiet) setGroup("quiet-${task.id}").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY) }
+            .setDeleteIntent(taskAction(context, TaskActionReceiver.DISMISSED, task.id))
             .addAction(action(context, TaskActionReceiver.DONE, task.id, context.getString(R.string.task_done)))
             .addAction(action(context, TaskActionReceiver.SNOOZE, task.id, context.getString(R.string.snooze_1_hour)))
             .build()
         context.getSystemService(NotificationManager::class.java).notify(reminderId(task.id), n)
+        Reminders.showing(context, task.id, true)
     }
 
-    fun cancelReminder(context: Context, taskId: Long) =
+    fun cancelReminder(context: Context, taskId: Long) {
+        Reminders.showing(context, taskId, false)
         context.getSystemService(NotificationManager::class.java).cancel(reminderId(taskId))
+    }
 
     private fun reminderId(taskId: Long) = 10_000 + (taskId % 1_000_000).toInt()
 
     // region Persistent task notification
 
-    /** Neutral gray for tasks without a color (never a made-up hue). */
-    private const val NEUTRAL = 0xFF8E8E93.toInt()
-
-    private fun Accent.notificationColor(): Int = if (isNone) NEUTRAL else swatch().toArgb()
-
-    private const val MAX_ROWS = 6
+    /** Tasks shown expanded, two per line; collapsed, the first line only. */
+    private const val MAX_TASKS = 8
 
     /**
-     * The persistent task list, as a checkable list: each task is a
-     * row with its color dot, its text, its note in the task color and a round
-     * button that completes it right from the notification. Collapsed it shows
-     * the first task; expanded up to six, then "+ N more".
+     * The persistent task list, in the order of the Tasks screen: a grid of two columns, each
+     * task with its check (in the task's color) that completes it right from here. Under it,
+     * "Add task" types a new one in place (dates read like in the quick task) and "Unpin" turns
+     * the notification off.
      */
     fun updateOngoing(context: Context, store: AppStore) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        val active = store.activeTasks
+        val active = store.notificationTasks
         if (!store.settings.tasksOn || !store.settings.persistentNotification || active.isEmpty() || !allowed(context)) {
             nm.cancel(ONGOING_ID)
             return
         }
         val summary = context.resources.tasksLeft(active.size)
 
-        fun body(rows: Int): RemoteViews {
+        fun body(count: Int, lines: Int): RemoteViews {
             val v = RemoteViews(context.packageName, R.layout.notif_tasks)
-            active.take(rows).forEach { t -> v.addView(R.id.list, row(context, t)) }
-            val rest = active.size - rows
+            active.take(count).chunked(2).forEach { pair ->
+                val line = RemoteViews(context.packageName, R.layout.notif_task_pair)
+                line.addView(R.id.start, cell(context, pair[0], lines))
+                pair.getOrNull(1)?.let { line.addView(R.id.end, cell(context, it, lines)) }
+                v.addView(R.id.list, line)
+            }
+            val rest = active.size - count
             if (rest > 0) {
                 v.setViewVisibility(R.id.more, View.VISIBLE)
                 v.setTextViewText(R.id.more, context.resources.getQuantityString(R.plurals.more_tasks, rest, rest))
@@ -145,14 +167,22 @@ object Notifications {
             return v
         }
 
+        val add = RemoteInput.Builder(TaskActionReceiver.EXTRA_TEXT).setLabel(context.getString(R.string.notif_add_hint)).build()
         val n = Notification.Builder(context, ONGOING)
             .setSmallIcon(R.drawable.ic_stat_untitled)
             .setContentTitle(summary)
             .setContentText(active.first().text)
             .setSubText(summary)
             .setStyle(Notification.DecoratedCustomViewStyle())
-            .setCustomContentView(body(1))
-            .setCustomBigContentView(body(MAX_ROWS))
+            .setCustomContentView(body(2, lines = 1))
+            .setCustomBigContentView(body(MAX_TASKS, lines = 2))
+            .addAction(
+                Notification.Action.Builder(null, context.getString(R.string.notif_add), addTask(context))
+                    .addRemoteInput(add)
+                    .setAllowGeneratedReplies(false)
+                    .build(),
+            )
+            .addAction(Notification.Action.Builder(null, context.getString(R.string.notif_unpin), taskAction(context, TaskActionReceiver.UNPIN, 0)).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -161,17 +191,24 @@ object Notifications {
         nm.notify(ONGOING_ID, n)
     }
 
-    private fun row(context: Context, t: TaskItem): RemoteViews {
+    /** "Add task": mutable, so the system can put the typed text in it. */
+    private fun addTask(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context, TaskActionReceiver.ADD.hashCode(),
+        Intent(context, TaskActionReceiver::class.java).setAction(TaskActionReceiver.ADD),
+        PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    private fun cell(context: Context, t: TaskItem, lines: Int): RemoteViews {
         val r = RemoteViews(context.packageName, R.layout.notif_task_row)
         r.setTextViewText(R.id.text, t.text)
-        r.setImageViewBitmap(R.id.dot, NotificationArt.dot(t.accent.notificationColor()))
-        if (t.detail.isNotBlank()) {
-            r.setViewVisibility(R.id.note, View.VISIBLE)
-            r.setTextViewText(R.id.note, t.detail)
-            if (!t.accent.isNone) r.setTextColor(R.id.note, t.accent.swatch().toArgb())
-        }
+        r.setInt(R.id.text, "setMaxLines", lines)
+        // Late: in red, like in the app (a red that reads on the light and the dark shade).
+        if (t.isLate()) r.setColor(R.id.text, "setTextColor", R.color.overdue)
+        // A real check box: the system plays its fill the moment it's tapped, then the task goes.
+        if (t.accent.isNone) r.setColorStateListAttr(R.id.check, "setButtonTintList", android.R.attr.textColorSecondary)
+        else r.setColorStateList(R.id.check, "setButtonTintList", ColorStateList.valueOf(t.accent.swatch().toArgb()))
         r.setOnClickPendingIntent(R.id.row, openTasks(context))
-        r.setOnClickPendingIntent(R.id.check, taskAction(context, TaskActionReceiver.DONE, t.id))
+        r.setOnCheckedChangeResponse(R.id.check, RemoteViews.RemoteResponse.fromPendingIntent(taskAction(context, TaskActionReceiver.DONE, t.id)))
         r.setContentDescription(R.id.check, context.getString(R.string.task_done_named, t.text))
         return r
     }

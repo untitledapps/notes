@@ -35,6 +35,17 @@ interface ItemDao {
     @Upsert
     suspend fun upsert(rows: List<ItemRow>)
 
+    /** Rows past the end of a list that got shorter (ids are positions). */
+    @Query("DELETE FROM items WHERE kind = :kind AND id >= :size")
+    suspend fun trim(kind: String, size: Int)
+
+    /** Writes only the rows that changed, and drops those past the list's new end. */
+    @Transaction
+    suspend fun patch(kind: String, rows: List<ItemRow>, size: Int) {
+        if (rows.isNotEmpty()) upsert(rows)
+        trim(kind, size)
+    }
+
     /** Replaces a whole list atomically. */
     @Transaction
     suspend fun replace(kind: String, rows: List<ItemRow>) {

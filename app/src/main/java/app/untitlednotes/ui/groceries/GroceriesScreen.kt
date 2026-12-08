@@ -1,5 +1,27 @@
 package app.untitlednotes.ui.groceries
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import app.untitlednotes.ui.components.AccentPicker
+import app.untitlednotes.ui.theme.Accent
+import app.untitlednotes.ui.components.FirstHint
+import app.untitlednotes.ui.components.Hints
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.animation.animateContentSize
 import androidx.compose.ui.text.style.TextOverflow
@@ -7,8 +29,6 @@ import app.untitlednotes.data.Quantity
 import app.untitlednotes.markdown.Links
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.draw.drawBehind
@@ -27,15 +47,11 @@ import app.untitlednotes.ui.components.AddFab
 import app.untitlednotes.ui.components.addFabColor
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -60,7 +76,6 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -112,7 +127,6 @@ import app.untitlednotes.ui.components.rememberEntrance
 import app.untitlednotes.ui.components.rememberHaptics
 import app.untitlednotes.ui.components.segmentShape
 import app.untitlednotes.ui.theme.colors
-import app.untitlednotes.ui.theme.Accent
 import app.untitlednotes.ui.components.BigTitle
 import app.untitlednotes.ui.components.EdgeBounce
 import app.untitlednotes.ui.components.eagerPagerFling
@@ -120,12 +134,8 @@ import app.untitlednotes.ui.components.LocalPeek
 import app.untitlednotes.ui.components.peekSource
 import app.untitlednotes.ui.components.rememberPeekOpener
 import app.untitlednotes.ui.components.statusBarTop
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.size
@@ -163,6 +173,16 @@ fun GroceriesScreen(
     val pager = rememberPagerState { stores.size }
     var searching by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    // A store just made: shown as soon as it's in the pager.
+    var goTo by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(goTo, stores.size) {
+        val i = stores.indexOfFirst { it.id == goTo }
+        if (i >= 0) {
+            pager.animateScrollToPage(i)
+            goTo = null
+        }
+    }
+    val newStore = stringResource(R.string.new_store)
     LaunchedEffect(openStore, stores.size) {
         val i = stores.indexOfFirst { it.id == openStore }
         if (i >= 0) {
@@ -229,18 +249,8 @@ fun GroceriesScreen(
                 return@Column
             }
             if (stores.isEmpty()) {
-                // Names the first store right here, then the list is ready for items
-                // (aisles and color stay in Manage stores).
-                var naming by rememberSaveable { mutableStateOf(false) }
-                EmptyState(Icons.Outlined.Storefront, stringResource(R.string.no_stores))
-                Button(onClick = { naming = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                    Icon(Icons.Rounded.Add, null)
-                    Text(stringResource(R.string.create_store), Modifier.padding(start = 8.dp))
-                }
-                if (naming) NameDialog(stringResource(R.string.new_store), "", onDismiss = { naming = false }) { name ->
-                    naming = false
-                    vm.addStore(name)
-                }
+                // Like the other tabs: the empty state, and the + button for the first store.
+                EmptyState(Icons.Outlined.Storefront, stringResource(R.string.no_stores), body = stringResource(R.string.no_stores_body))
                 return@Column
             }
             // Store tabs: rounded pills, the selected one filled with the store color.
@@ -272,6 +282,19 @@ fun GroceriesScreen(
                         selected = pager.currentPage == i,
                     ) { scope.launch { pager.animateScrollToPage(i) } }
                 }
+                item(key = "new-store") {
+                    Surface(
+                        onClick = { openPeek(NEW_STORE_KEY, fabColor, 24.dp) { NewStorePanel(vm, onCreated = { goTo = it }, onClose = { peek?.close() }) } },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.peekSource(NEW_STORE_KEY).semantics { contentDescription = newStore },
+                    ) {
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
             }
             HorizontalPager(
                 state = pager,
@@ -295,13 +318,18 @@ fun GroceriesScreen(
                 AddRequest.tab = null
             }
         }
-        if (stores.isNotEmpty() && !searching) {
+        if (!searching) {
+            // No store yet: the + makes the first one, then turns into the list's add form.
             AddFab(
-                stringResource(R.string.add_item),
+                if (stores.isEmpty()) newStore else stringResource(R.string.add_item),
                 open = peek?.key == FAB_KEY,
                 onClick = {
-                    val store = stores[pager.currentPage.coerceAtMost(stores.lastIndex)]
-                    openPeek(FAB_KEY, fabColor, 16.dp) { AddItemPanel(vm, store, onClose = { peek?.close() }) }
+                    if (stores.isEmpty()) {
+                        openPeek(FAB_KEY, fabColor, 16.dp) { NewStorePanel(vm, onCreated = { goTo = it }, onClose = { peek?.close() }) }
+                    } else {
+                        val store = stores[pager.currentPage.coerceAtMost(stores.lastIndex)]
+                        openPeek(FAB_KEY, fabColor, 16.dp) { AddItemPanel(vm, store, onClose = { peek?.close() }) }
+                    }
                 },
                 modifier = Modifier.align(Alignment.BottomEnd).fabLift().padding(16.dp).peekSource(FAB_KEY),
             )
@@ -472,7 +500,9 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
         ) {
             Text(stringResource(R.string.add_to_store, store.name), style = MaterialTheme.typography.titleLarge, color = accent.strong)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(name, { name = it }, Modifier.weight(1f).focusRequester(focus), placeholder = { Text(stringResource(R.string.item)) }, singleLine = true)
+                FirstHint(vm, Hints.GROCERY_QUANTITY, stringResource(R.string.hint_grocery_quantity), Modifier.weight(1f)) {
+                    OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text(stringResource(R.string.item)) }, singleLine = true)
+                }
                 // Small stepper like the item card's; tap the number to type a unit ("500 g").
                 AnimatedContent(typing, label = "qtyMode") { edit ->
                     if (edit) {
@@ -538,6 +568,81 @@ private fun AisleChips(store: Store, selected: Long?, onSelect: (Long?) -> Unit)
 }
 
 private const val FAB_KEY = "fab-new-item"
+private const val NEW_STORE_KEY = "new-store"
+
+/**
+ * A new store, then straight on to its list: once made, the form becomes the add form of the
+ * new store, so the first items go in right away.
+ */
+@Composable
+private fun NewStorePanel(vm: AppViewModel, onCreated: (Long) -> Unit, onClose: () -> Unit) {
+    var made by remember { mutableStateOf<Long?>(null) }
+    AnimatedContent(
+        made,
+        transitionSpec = { fadeIn(tween(220, 90)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) },
+        label = "newStore",
+    ) { id ->
+        val store = id?.let(vm::store)
+        if (store == null) {
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                NewStoreForm(vm) { made = it; onCreated(it) }
+            }
+        } else {
+            AddItemPanel(vm, store, onClose)
+        }
+    }
+}
+
+/**
+ * What a new store needs: a name (typed, or one of the usual ones) and a color. Aisles come
+ * later, in the store's settings. Enter creates it.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NewStoreForm(vm: AppViewModel, modifier: Modifier = Modifier, onCreated: (Long) -> Unit) {
+    val haptic = rememberHaptics()
+    var name by rememberSaveable { mutableStateOf("") }
+    var accent by remember { mutableStateOf(Accent.presets.drop(1).random()) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val scheme = MaterialTheme.colorScheme
+    val ink by animateColorAsState(if (accent.isNone) scheme.primary else accent.colors().strong, label = "storeInk")
+    fun create() {
+        if (name.isBlank()) return
+        haptic(HapticFeedbackType.Confirm)
+        val id = vm.addStore(name)
+        vm.updateStore(id) { it.copy(accent = accent) }
+        onCreated(id)
+    }
+    Column(modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text(stringResource(R.string.new_store), style = MaterialTheme.typography.titleLarge, color = ink)
+        OutlinedTextField(
+            name, { name = it },
+            Modifier.fillMaxWidth().focusRequester(focus),
+            placeholder = { Text(stringResource(R.string.name)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { create() }),
+        )
+        // The usual ones, but not those already made.
+        val usual = stringArrayResource(R.array.usual_stores).filter { u -> vm.stores.none { it.name.equals(u, ignoreCase = true) } }
+        if (usual.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                usual.forEach { u ->
+                    FilterChip(
+                        selected = name == u,
+                        onClick = { haptic(HapticFeedbackType.SegmentTick); name = if (name == u) "" else u },
+                        label = { Text(u) },
+                    )
+                }
+            }
+        }
+        AccentPicker(accent, { accent = it })
+        Button(onClick = ::create, enabled = name.isNotBlank(), modifier = Modifier.align(Alignment.End)) {
+            Text(stringResource(R.string.create))
+        }
+    }
+}
 
 private val number = Regex("""\d+""")
 

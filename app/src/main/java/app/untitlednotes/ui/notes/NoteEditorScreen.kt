@@ -1,5 +1,7 @@
 package app.untitlednotes.ui.notes
 
+import app.untitlednotes.ui.components.FirstHint
+import app.untitlednotes.ui.components.Hints
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.ui.platform.LocalUriHandler
@@ -202,6 +204,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                             Icon(Icons.Rounded.TextFormat, stringResource(R.string.formatting_bar), tint = if (showToolbar) md.accent else scheme.onSurfaceVariant)
                         }
                         val context = LocalContext.current
+                        FirstHint(vm, Hints.NOTE_LOCK, stringResource(R.string.hint_note_lock), show = !note.locked, above = false) {
                         IconToggleButton(
                             checked = note.locked,
                             onCheckedChange = { lock ->
@@ -219,6 +222,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                                 stringResource(if (note.locked) R.string.remove_lock else R.string.lock_note),
                                 tint = if (note.locked) md.accent else scheme.onSurfaceVariant,
                             )
+                        }
                         }
                         AccentDot(accent) { showColors = true }
                         ConfirmDeleteIconButton(requireConfirm = false, onConfirm = {

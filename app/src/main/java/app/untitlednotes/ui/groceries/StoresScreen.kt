@@ -1,5 +1,7 @@
 package app.untitlednotes.ui.groceries
 
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +59,7 @@ import app.untitlednotes.ui.theme.swatch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.DisposableEffect
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StoresScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val list = rememberLazyListState()
@@ -115,10 +118,13 @@ fun StoresScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit) {
         }
     }
 
+    // Made, it opens right away on its settings: aisles are the next thing to set.
     if (creating) {
-        NameDialog(stringResource(R.string.new_store), "", onDismiss = { creating = false }) { name ->
-            creating = false
-            onOpen(vm.addStore(name))
+        ModalBottomSheet(onDismissRequest = { creating = false }) {
+            NewStoreForm(vm, Modifier.imePadding()) { id ->
+                creating = false
+                onOpen(id)
+            }
         }
     }
 }

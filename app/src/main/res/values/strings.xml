@@ -61,6 +61,9 @@
     <string name="channel_reminders_desc">The reminders you set on tasks</string>
     <string name="channel_task_list">Task list</string>
     <string name="channel_task_list_desc">Persistent notification with your tasks</string>
+    <string name="notif_add">Add task</string>
+    <string name="notif_add_hint">New task, e.g. gym tomorrow 6pm</string>
+    <string name="notif_unpin">Unpin</string>
     <string name="snooze_1_hour">In 1 hour</string>
     <string name="format_heading">Heading</string>
     <string name="format_checklist">Checklist</string>
@@ -105,6 +108,7 @@
     <string name="labels_hint">Tap to pick · Hold to edit · Drag to sort</string>
     <string name="new_label">New label</string>
     <string name="edit_label">Edit label</string>
+    <string name="hidden_from_notification">Not in the notification</string>
     <string name="choose_emoji">Choose an emoji</string>
     <string name="name">Name</string>
     <string name="use_color_dot">Use a color dot instead of the emoji</string>
@@ -203,7 +207,15 @@
     <string name="search_every_store">Search every store</string>
     <string name="manage_stores">Manage stores</string>
     <string name="no_stores">No stores yet</string>
-    <string name="create_store">Create a store</string>
+    <string name="no_stores_body">Add the shops you go to: each one gets its own list, sorted by aisle if you like.</string>
+    <string-array name="usual_stores">
+        <item>Supermarket</item>
+        <item>Market</item>
+        <item>Bakery</item>
+        <item>Pharmacy</item>
+        <item>Butcher</item>
+        <item>Hardware store</item>
+    </string-array>
     <string name="add_item">Add item</string>
     <string name="list_empty">List is empty</string>
     <string name="in_cart_count">In cart · %1$d</string>
@@ -287,11 +299,17 @@
     <string name="length_short">Short</string>
     <string name="length_medium">Medium</string>
     <string name="length_long">Long</string>
-    <string name="new_tasks_on_top">New tasks on top</string>
+    <string name="unlabeled_tasks_place">Tasks without a label</string>
+    <string name="unlabeled_tasks_place_help">Above or below your labels, in the app, the notification and the widget. A new task always lands at the top of its group.</string>
+    <string name="at_top">On top</string>
+    <string name="at_bottom">At the bottom</string>
     <string name="pin_tasks">Pin tasks to notifications</string>
     <string name="precise_reminders">Exact reminders</string>
     <string name="precise_reminders_help">Some phones hold reminders back a few minutes while the screen is off. This sets them as alarms instead: always on time, but depending on the phone, an alarm icon can show in the status bar and the next reminder can appear as your next alarm.</string>
     <string name="pin_tasks_help">Your tasks as a silent notification. Check them off from there.</string>
+    <string name="in_notification">In the notification</string>
+    <string name="in_notification_help">Untick a label to keep its tasks in the app only. Handy for daily routines.</string>
+    <string name="no_label">No label</string>
     <string name="keep_screen_on">Keep screen on while shopping</string>
     <string name="check_off_everywhere">Check off everywhere</string>
     <string name="check_off_everywhere_help">Checking an item also checks it in your other stores.</string>
@@ -447,4 +465,40 @@
     <string name="show_steps">Show steps</string>
     <string name="hide_steps">Hide steps</string>
     <string name="steps_done">Steps done: %1$d of %2$d</string>
+    <string name="overdue">Overdue · %1$s</string>
+    <string name="task_notification">Task notification</string>
+    <string name="manage_labels">Manage labels</string>
+    <string name="all_task_settings">All task settings</string>
+    <string name="tour_invite_title">Take a quick tour?</string>
+    <string name="tour_invite_body">A minute to see the gestures that save you time. You can replay it from Settings.</string>
+    <string name="tour_start">Let’s go</string>
+    <string name="tour_decline">No thanks</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_skip">Skip</string>
+    <string name="tour_done">Got it</string>
+    <string name="tour_step">Tour, step %1$d of %2$d</string>
+    <string name="tour_replay">Replay the tour</string>
+    <string name="tour_nav_title">Three spaces, one swipe</string>
+    <string name="tour_nav_body">Notes, tasks and groceries. Swipe from one to the other, or tap a tab.</string>
+    <string name="tour_note_title">Got an idea?</string>
+    <string name="tour_note_body">Tap + to write a note. It saves on its own.</string>
+    <string name="tour_quick_title">Quick task</string>
+    <string name="tour_quick_body">Type it with a date and it becomes a reminder. Hit enter, done.</string>
+    <string name="tour_swipe_title">Swipe to check off</string>
+    <string name="tour_swipe_body">Try it: slide this task to the left. Let go early and it slides back.</string>
+    <string name="tour_bell_title">The bell</string>
+    <string name="tour_bell_body">Tap it to pin your tasks to your notifications. Hold it to pick which labels show up there.</string>
+    <string name="tour_groceries_title">Groceries, aisle by aisle</string>
+    <string name="tour_groceries_body">Set up your stores and their aisles: your list follows the way you walk the shop.</string>
+    <string name="tour_settings_title">Make it yours</string>
+    <string name="tour_settings_body">Theme, labels, widgets, backups… and this tour, if you ever want it again.</string>
+    <string name="tour_quick_demo">Call mom tomorrow 6pm</string>
+    <string name="tour_swipe_demo">Water the plants</string>
+    <string name="tour_widget_title">On your home screen</string>
+    <string name="tour_widget_body">A widget shows your tasks, notes or list without opening the app.</string>
+    <string name="tour_widget_add">Add the widget</string>
+    <string name="hint_bell_hold">Hold the bell to pick what shows up in the notification.</string>
+    <string name="hint_note_lock">A private note? Lock it: it opens with your fingerprint or your code.</string>
+    <string name="hint_task_steps">Too big? Break it down into steps.</string>
+    <string name="hint_grocery_quantity">Type the quantity with the name: “2 kg apples”, “milk x3”.</string>
 </resources>

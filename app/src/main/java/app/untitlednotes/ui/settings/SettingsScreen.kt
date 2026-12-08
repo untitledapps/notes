@@ -1,5 +1,6 @@
 package app.untitlednotes.ui.settings
 
+import app.untitlednotes.ui.Tour
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -130,6 +131,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.runtime.key
+import app.untitlednotes.data.Label
+import app.untitlednotes.ui.components.LabelPill
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.untitlednotes.data.AppSettings
@@ -174,6 +179,11 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 private enum class AccentTarget(@StringRes val title: Int) { Note(R.string.color_default_note), Task(R.string.color_default_task), Seed(R.string.color_app) }
+
+/** Asks Settings to open on a section (set just before going there). */
+object SettingsJump {
+    var tasks by mutableStateOf(false)
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -271,6 +281,13 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
 
     val list = rememberLazyListState()
     sections.list = list
+    // Long press on the Tasks bell: straight to the Tasks section.
+    LaunchedEffect(Unit) {
+        if (SettingsJump.tasks) {
+            SettingsJump.tasks = false
+            sections.openAndReveal(tasksTitle)
+        }
+    }
     SettingsPage(stringResource(R.string.tab_settings), onBack, state = list) { with(sections) {
         // Reminders may be late or missing: a card says so at the top. Nothing when all is fine.
         if (!notificationsOk || !batteryOk) item(key = "reliability") {
@@ -307,9 +324,10 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
             tasksTitle,
             { ModuleRow(tasksTitle, s.tasksOn, last, silencesReminders = true) { v -> set { it.copy(tasksOn = v) } } },
             *offWhen(!s.tasksOn,
-            { SwitchRow(stringResource(R.string.new_tasks_on_top), checked = s.newTasksOnTop) { v -> set { it.copy(newTasksOnTop = v) } } },
+            { ChoiceRow(stringResource(R.string.unlabeled_tasks_place), listOf(false, true), s.unlabeledTasksLast, { stringResource(if (it) R.string.at_bottom else R.string.at_top) }, help = stringResource(R.string.unlabeled_tasks_place_help)) { v -> set { it.copy(unlabeledTasksLast = v) } } },
             { SettingRow(stringResource(AccentTarget.Task.title), onClick = { picking = AccentTarget.Task }) { AccentDot(s.defaultTaskAccent) { picking = AccentTarget.Task } } },
             { SwitchRow(stringResource(R.string.pin_tasks), checked = s.persistentNotification, enabled = notificationsOk, help = stringResource(R.string.pin_tasks_help)) { v -> set { it.copy(persistentNotification = v) } } },
+            *if (s.persistentNotification) arrayOf<@Composable () -> Unit>({ NotificationLabelsRow(vm) }) else emptyArray(),
             { SwitchRow(stringResource(R.string.precise_reminders), checked = s.preciseReminders, help = stringResource(R.string.precise_reminders_help)) { v -> set { it.copy(preciseReminders = v) } } },
             ),
         )
@@ -362,6 +380,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
                 Column {
                     AboutCard(context.app.versionName.ifEmpty { "?" }, onEgg, onWhatsNew, onLicenses)
                     ChoiceRow(stringResource(R.string.show_whats_new), WhatsNewMode.entries, s.whatsNew, { stringResource(it.label) }) { v -> set { it.copy(whatsNew = v) } }
+                    NavRow(stringResource(R.string.tour_replay)) { Tour.step = 0; onBack() }
                 }
             }
         }
@@ -707,6 +726,43 @@ private fun widgetRows(context: Context, widgets: List<PlacedWidget>): List<@Com
         }
     }
     return placed + add
+}
+
+/**
+ * What the pinned notification lists: "No label" and each label, as pills to tick. Unticked,
+ * their tasks stay in the app and leave the notification (the label sheet has the same switch).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NotificationLabelsRow(vm: AppViewModel) {
+    val haptic = rememberHaptics()
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
+        HelpTitle(stringResource(R.string.in_notification), stringResource(R.string.in_notification_help))
+        FlowRow(
+            Modifier.padding(top = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            @Composable
+            fun Pill(label: Label, shown: Boolean, plain: Boolean = false, onToggle: () -> Unit) = LabelPill(
+                label,
+                Modifier
+                    .clip(CircleShape)
+                    .toggleable(shown, role = Role.Checkbox) {
+                        haptic(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                        onToggle()
+                    },
+                large = true, selected = shown, plain = plain,
+            )
+            val unlabeled = vm.settings.unlabeledInNotification
+            Pill(Label(stringResource(R.string.no_label)), unlabeled, plain = true) {
+                vm.updateSettings { it.copy(unlabeledInNotification = !unlabeled) }
+            }
+            vm.labels.forEach { l ->
+                key(l.key) { Pill(l, !l.hideInNotification) { vm.saveLabel(l.copy(hideInNotification = !l.hideInNotification)) } }
+            }
+        }
+    }
 }
 
 /** The rows of a module section, greyed and not usable while the module is [off]. */

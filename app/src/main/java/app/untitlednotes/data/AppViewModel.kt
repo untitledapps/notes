@@ -15,6 +15,8 @@ import app.untitlednotes.ui.theme.Accent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
@@ -193,18 +195,27 @@ class AppStore(private val context: Context) {
         val kind: String,
         val list: List<T>,
         val serializer: KSerializer<T>,
+        /** Widgets, shortcuts, reminders: refreshed once the list has been still that long. */
+        val settle: Long = 0,
         val after: (suspend () -> Unit)? = null,
     ) {
+        private var refresh: Job? = null
         private var written: List<T>? = null
 
         fun markWritten() { written = list.toList() }
 
         suspend fun save(items: List<T> = list.toList()) {
-            if (items == written) return
+            val before = written
+            if (items == before) return
             withContext(Dispatchers.IO) {
-                // A row's id only has to be unique in its list: its position is.
-                val rows = items.mapIndexed { i, item -> ItemRow(kind, i.toLong(), i, AppJson.encodeToString(serializer, item)) }
-                io.withLock { db.items().replace(kind, rows) }
+                // A row's id only has to be unique in its list: its position is. Only the rows
+                // that changed are encoded and written: typing in one note rewrites that note,
+                // not all of them.
+                fun row(i: Int) = ItemRow(kind, i.toLong(), i, AppJson.encodeToString(serializer, items[i]))
+                io.withLock {
+                    if (before == null) db.items().replace(kind, items.indices.map(::row))
+                    else db.items().patch(kind, items.indices.filter { before.getOrNull(it) != items[it] }.map(::row), items.size)
+                }
             }
             // Only once on disk: a failed write is tried again with the next change or flush.
             written = items
@@ -214,19 +225,23 @@ class AppStore(private val context: Context) {
         fun watch() = scope.launch {
             snapshotFlow { list.toList() }.drop(1).debounce(350).collect { items ->
                 save(items)
-                after?.invoke()
+                val then = after ?: return@collect
+                refresh?.cancel()
+                refresh = scope.launch { delay(settle); then() }
             }
         }
     }
 
     private val persisted = listOf(
-        Persisted(NOTE, notes, Note.serializer()) { onNotesChanged?.invoke() },
+        // Typing in a note saves it often; its widget and shortcuts wait for a pause.
+        Persisted(NOTE, notes, Note.serializer(), settle = 1_500) { onNotesChanged?.invoke() },
         Persisted(TASK, tasks, TaskItem.serializer()) { onTasksChanged?.invoke() },
         Persisted(STORE, stores, Store.serializer()) { onGroceriesChanged?.invoke() },
         Persisted(GROCERY, groceries, GroceryItem.serializer()) { onGroceriesChanged?.invoke() },
         Persisted(TRASH_NOTE, trashedNotes, TrashedNote.serializer()),
         Persisted(TRASH_TASK, trashedTasks, TrashedTask.serializer()),
-        Persisted(LABEL, labels, Label.serializer()),
+        // Labels order the tasks (notification, widget) and color the notes widget.
+        Persisted(LABEL, labels, Label.serializer()) { onTasksChanged?.invoke(); onNotesChanged?.invoke() },
     )
 
     private var writtenSettings: AppSettings? = null
@@ -244,9 +259,16 @@ class AppStore(private val context: Context) {
             var modules = Triple(settings.notesOn, settings.tasksOn, settings.groceriesOn)
             fun look(s: AppSettings) = listOf(s.colorSource, s.seed, s.paletteStyle, s.contrast, s.pureBlack)
             var lookBefore = look(settings)
+            var shown = settings.shownPart()
             snapshotFlow { settings }.drop(1).debounce(200).collect { s ->
                 writeSettings(s)
-                onTasksChanged?.invoke() // notification options live in settings
+                // Notification options live in settings; the app's own bookkeeping (hints seen,
+                // the tour's step, last backup…) changes nothing in reminders or widgets.
+                val nowShown = s.shownPart()
+                if (nowShown != shown) {
+                    shown = nowShown
+                    onTasksChanged?.invoke()
+                }
                 val now = Triple(s.notesOn, s.tasksOn, s.groceriesOn)
                 if (now != modules) {
                     modules = now
@@ -357,9 +379,30 @@ class AppStore(private val context: Context) {
     /** Label names in the user's order (notes and tasks share them). */
     val allTags: List<String> by derivedStateOf { labels.map { it.name } }
 
+    /**
+     * The tasks to do in the order the Tasks screen shows them: by label in the user's label
+     * order, the unlabeled ones under them or above (a setting). The notification and the widget list them the same way.
+     */
+    val shownTasks: List<TaskItem> by derivedStateOf { groupByFirstTag(activeTasks, allTags, untaggedLast = settings.unlabeledTasksLast) { it.tags }.flatMap { it.second } }
+
+    /** [shownTasks] without those left out of the notification: by label, or for having none. */
+    val notificationTasks: List<TaskItem> by derivedStateOf {
+        val hidden = labels.filter { it.hideInNotification }.map { it.key }.toSet()
+        val unlabeled = settings.unlabeledInNotification
+        if (hidden.isEmpty() && unlabeled) shownTasks
+        else shownTasks.filter { t -> if (t.tags.isEmpty()) unlabeled else t.tags.none { it.lowercase() in hidden } }
+    }
+
+    /** A task typed in one line ("Call Paul tomorrow 6pm"): the date it holds becomes its reminder. */
+    fun addTypedTask(typed: String, dayFirst: Boolean) {
+        val parsed = QuickDate.parse(typed, LocalDateTime.now(), dayFirst)
+        if (parsed.at != null && parsed.text.isNotBlank()) addTask(parsed.text, "", settings.defaultTaskAccent, parsed.at)
+        else addTask(typed, "", settings.defaultTaskAccent, null)
+    }
+
     fun addTask(text: String, detail: String, accent: Accent, reminder: LocalDateTime?, tags: List<String> = emptyList(), repeat: Repeat? = null) {
-        val order = if (settings.newTasksOnTop) (tasks.minOfOrNull { it.order } ?: 0) - 1
-        else (tasks.maxOfOrNull { it.order } ?: 0) + 1
+        // On top of its group: right where it was just typed.
+        val order = (tasks.minOfOrNull { it.order } ?: 0) - 1
         tasks.add(TaskItem(nextId(), text.trim(), detail.trim(), accent, reminder = reminder, order = order, tags = tags, repeat = repeat?.takeIf { reminder != null }))
     }
 

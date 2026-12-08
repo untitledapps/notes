@@ -24,16 +24,16 @@ object Shortcuts {
         if (key == made) return
         val sm = context.getSystemService(ShortcutManager::class.java) ?: return
         val wanted = listOfNotNull(
-            Triple("new_note", TAB_NOTES, R.string.new_note to R.drawable.ic_shortcut_note).takeIf { settings.notesOn },
-            Triple("new_task", TAB_TASKS, R.string.new_task to R.drawable.ic_shortcut_task).takeIf { settings.tasksOn },
-            Triple("add_item", TAB_GROCERIES, R.string.add_item to R.drawable.ic_shortcut_grocery).takeIf { settings.groceriesOn },
+            Triple(IDS.getValue(TAB_NOTES), TAB_NOTES, R.string.new_note to R.drawable.ic_shortcut_note).takeIf { settings.notesOn },
+            Triple(IDS.getValue(TAB_TASKS), TAB_TASKS, R.string.new_task to R.drawable.ic_shortcut_task).takeIf { settings.tasksOn },
+            Triple(IDS.getValue(TAB_GROCERIES), TAB_GROCERIES, R.string.add_item to R.drawable.ic_shortcut_grocery).takeIf { settings.groceriesOn },
         ).mapIndexed { rank, (id, tab, look) ->
             val (label, icon) = look
             ShortcutInfo.Builder(context, id)
                 .setShortLabel(context.getString(label))
                 .setIcon(Icon.createWithResource(context, icon))
                 .setIntent(
-                    Intent(Intent.ACTION_VIEW, "untitled://shortcut/add/$tab".toUri(), context, MainActivity::class.java)
+                    Intent(Intent.ACTION_VIEW, "$PREFIX$tab".toUri(), context, MainActivity::class.java)
                         .putExtra(Notifications.EXTRA_TAB, tab)
                         .putExtra(Notifications.EXTRA_ADD, tab),
                 )
@@ -43,7 +43,19 @@ object Shortcuts {
         if (runCatching { sm.dynamicShortcuts = wanted }.isSuccess) made = key
     }
 
+    /**
+     * The app was opened from one of these shortcuts: the launcher learns which ones are used
+     * and can suggest them (in the app suggestions, for example).
+     */
+    fun used(context: Context, intent: Intent) {
+        val tab = intent.data?.takeIf { it.toString().startsWith(PREFIX) }?.lastPathSegment?.toIntOrNull() ?: return
+        val id = IDS[tab] ?: return
+        runCatching { context.getSystemService(ShortcutManager::class.java)?.reportShortcutUsed(id) }
+    }
+
     private const val TAB_NOTES = 0
     private const val TAB_TASKS = 1
     private const val TAB_GROCERIES = 2
+    private const val PREFIX = "untitled://shortcut/add/"
+    private val IDS = mapOf(TAB_NOTES to "new_note", TAB_TASKS to "new_task", TAB_GROCERIES to "add_item")
 }

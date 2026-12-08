@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A late task in the notification (the app uses the theme's error color). -->
+    <color name="overdue">#BA1A1A</color>
+</resources>

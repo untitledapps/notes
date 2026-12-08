@@ -1,9 +1,13 @@
 package app.untitlednotes.ui
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import app.untitlednotes.widget.UntitledWidgetReceiver
 import androidx.annotation.StringRes
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
+import app.untitlednotes.ui.theme.Accent
 import kotlinx.coroutines.delay
 import app.untitlednotes.data.moduleOn
 import androidx.compose.runtime.key
@@ -78,6 +82,7 @@ import app.untitlednotes.ui.components.PeekHost
 import app.untitlednotes.ui.components.StatusBarScrim
 import app.untitlednotes.ui.components.LocalPageVisible
 import app.untitlednotes.ui.components.followBounce
+import app.untitlednotes.ui.settings.SettingsJump
 import app.untitlednotes.ui.components.rememberEdgeBounce
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Settings
@@ -297,7 +302,7 @@ fun App(
                             CompositionLocalProvider(LocalScreenScope provides this) {
                                 when (target) {
                                     Screen.Home -> saveable.SaveableStateProvider("home") {
-                                        Home(vm = vm, tab = tab, onTab = { tab = it }, nav = nav, openStore = storeToOpen, onStoreOpened = { storeToOpen = null })
+                                        Home(vm = vm, tab = tab, onTab = { tab = it }, nav = nav, openStore = storeToOpen, onStoreOpened = { storeToOpen = null }, canInvite = !whatsNew)
                                     }
                                     is Screen.Editor -> NoteEditorScreen(
                                         vm = vm,
@@ -344,6 +349,7 @@ private fun Home(
     nav: Navigator,
     openStore: Long? = null,
     onStoreOpened: () -> Unit = {},
+    canInvite: Boolean = true,
 ) {
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -417,7 +423,7 @@ private fun Home(
                                 }
                                 NotesScreen(vm, onOpen = { nav.go(Screen.Editor(it, "note-$it")) }, onNew = newNote)
                             }
-                            Tab.Tasks -> TasksScreen(vm)
+                            Tab.Tasks -> TasksScreen(vm, onTaskSettings = { SettingsJump.tasks = true; nav.go(Screen.Settings) })
                             Tab.Groceries -> GroceriesScreen(
                                 vm,
                                 active = pager.settledPage == page,
@@ -443,6 +449,80 @@ private fun Home(
                     scope.launch { pager.animateScrollToPage(i) }
                 }
             }
+
+            // The guided tour: offered once, replayed from Settings. Each step brings its tab.
+            val context = LocalContext.current
+            val widgets = remember { AppWidgetManager.getInstance(context) }
+            val tourSteps = remember(tabs) { tourSteps(tabs.map { it.ordinal }, Tour.tab(SETTINGS_TAB), widgets.isRequestPinAppWidgetSupported) }
+            val seenTour = { vm.updateSettings { it.copy(seenHints = it.seenHints + Tour.SEEN) } }
+            // Where the tour is goes in the settings: closed halfway, the app picks it up there.
+            // Once it's over, the sample task it made goes away.
+            LaunchedEffect(Unit) {
+                if (Tour.step == null) vm.settings.tourStep?.let { Tour.step = it }
+                snapshotFlow { Tour.step }.collect { now ->
+                    val demo = vm.settings.tourDemo
+                    if (now == null && demo != null) vm.tasks.removeAll { it.id == demo }
+                    if (vm.settings.tourStep != now || (now == null && demo != null)) {
+                        vm.updateSettings { it.copy(tourStep = now, tourDemo = if (now == null) null else it.tourDemo) }
+                    }
+                }
+            }
+            val step = Tour.step
+            // Not over "What's new": one thing at a time.
+            if (step == null && canInvite && Tour.SEEN !in settings.seenHints) {
+                TourInvite(onStart = { seenTour(); Tour.step = 0 }, onDecline = seenTour)
+            }
+            // A tour picked up after a restart waits for "What's new" to be closed.
+            if (step != null && canInvite) {
+                if (step !in tourSteps.indices) {
+                    LaunchedEffect(Unit) { Tour.step = null }
+                } else {
+                    val current = tourSteps[step]
+                    val page = current.module?.let(::pageOf)
+                    // The step's tab, and back to it if something else moved the pager (a widget
+                    // opening Groceries while the tour runs). The card fades out first, then the
+                    // page slides over, slower than a tap on a tab, so the eye can follow.
+                    LaunchedEffect(step, pager.settledPage) {
+                        navVisible = true
+                        if (page != null && pager.settledPage != page) {
+                            delay(TOUR_PAGE_DELAY_MS)
+                            pager.animateScrollToPage(page, animationSpec = TourPageSpec)
+                        }
+                    }
+                    val moving = page != null && (pager.settledPage != page || pager.isScrollInProgress)
+
+                    // The swipe to try: on a sample task of its own, never on one of yours. Once
+                    // it's checked off, the tour goes on by itself.
+                    val trying = current.extra == TourExtra.Swipe
+                    val sample = stringResource(R.string.tour_swipe_demo)
+                    LaunchedEffect(trying) {
+                        if (!trying || vm.tasks.any { it.id == vm.settings.tourDemo }) return@LaunchedEffect
+                        vm.addTask(sample, "", Accent.None, null)
+                        val id = vm.tasks.last().id
+                        vm.updateSettings { it.copy(tourDemo = id) }
+                    }
+                    val sampleDone = vm.tasks.firstOrNull { it.id == settings.tourDemo }?.done == true
+                    LaunchedEffect(trying, sampleDone) {
+                        if (trying && sampleDone) {
+                            delay(900)
+                            if (Tour.step == step) Tour.step = step + 1
+                        }
+                    }
+
+                    // Checked off: the row leaves the list. The hole and card step aside until
+                    // the next step, instead of chasing it.
+                    TourOverlay(
+                        tourSteps, step, moving || (trying && sampleDone),
+                        onNext = { Tour.step = step + 1 },
+                        onEnd = { Tour.step = null; seenTour() },
+                        onAction = {
+                            // The launcher asks where to put it; the tour goes on meanwhile.
+                            widgets.requestPinAppWidget(ComponentName(context, UntitledWidgetReceiver::class.java), null, null)
+                            Tour.step = step + 1
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -455,7 +535,7 @@ private fun Home(
 @Composable
 private fun BottomBar(pager: PagerState, tabs: List<Tab>, selected: Int, onSettings: () -> Unit, onSelect: (Int) -> Unit) {
     val pill = MaterialTheme.colorScheme.secondaryContainer
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.tourTarget(Tour.NAV)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -477,8 +557,8 @@ private fun BottomBar(pager: PagerState, tabs: List<Tab>, selected: Int, onSetti
                 },
             )
             Row(Modifier.fillMaxSize()) {
-                tabs.forEachIndexed { i, t -> BottomBarItem(stringResource(t.label), t.icon, t.selectedIcon, i == selected, Modifier.weight(1f)) { onSelect(i) } }
-                BottomBarItem(stringResource(R.string.tab_settings), Icons.Outlined.Settings, Icons.Rounded.Settings, selected = false, Modifier.weight(1f), onClick = onSettings)
+                tabs.forEachIndexed { i, t -> BottomBarItem(stringResource(t.label), t.icon, t.selectedIcon, i == selected, Modifier.weight(1f).tourTarget(Tour.tab(t.name))) { onSelect(i) } }
+                BottomBarItem(stringResource(R.string.tab_settings), Icons.Outlined.Settings, Icons.Rounded.Settings, selected = false, Modifier.weight(1f).tourTarget(Tour.tab(SETTINGS_TAB)), onClick = onSettings)
             }
         }
     }
@@ -516,4 +596,5 @@ private fun BottomBarItem(label: String, icon: ImageVector, selectedIcon: ImageV
 }
 
 private const val TAB_NOTES = 0
+private const val SETTINGS_TAB = "Settings"
 private const val TAB_GROCERIES = 2

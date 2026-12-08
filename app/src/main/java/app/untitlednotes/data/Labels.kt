@@ -1,12 +1,12 @@
 package app.untitlednotes.data
 
 /**
- * Groups items by their label: unlabeled items first (key null), then one group per
- * label, in the user's label [order] (names, case-insensitive); labels missing from it
+ * Groups items by their label: unlabeled items first (key null), or last with [untaggedLast],
+ * and one group per label, in the user's label [order] (names, case-insensitive); labels missing from it
  * come last, alphabetically. An item with several labels goes in the group of the one
  * that comes first in [order]. Order inside a group is the input order.
  */
-fun <T> groupByFirstTag(items: List<T>, order: List<String> = emptyList(), tags: (T) -> List<String>): List<Pair<String?, List<T>>> {
+fun <T> groupByFirstTag(items: List<T>, order: List<String> = emptyList(), untaggedLast: Boolean = false, tags: (T) -> List<String>): List<Pair<String?, List<T>>> {
     val rank = order.withIndex().associate { (i, name) -> name.lowercase() to i }
     val (untagged, tagged) = items.partition { tags(it).isEmpty() }
     val groups = tagged.groupBy { item -> tags(item).minBy { rank[it.lowercase()] ?: Int.MAX_VALUE } }
@@ -16,8 +16,9 @@ fun <T> groupByFirstTag(items: List<T>, order: List<String> = emptyList(), tags:
         .sortedWith(compareBy({ rank[it.key] ?: Int.MAX_VALUE }, { it.key }))
         .map { (_, entries) -> entries.first().key to entries.flatMap { it.value } }
     return buildList {
-        if (untagged.isNotEmpty()) add(null to untagged)
+        if (untagged.isNotEmpty() && !untaggedLast) add(null to untagged)
         addAll(groups)
+        if (untagged.isNotEmpty() && untaggedLast) add(null to untagged)
     }
 }
 
