@@ -4,8 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
@@ -209,3 +214,25 @@ fun PeekHost(state: PeekState) {
 
 /** The card's content fades in over the second part of the opening. */
 private fun contentAlpha(progress: Float): Float = ((progress - 0.3f) / 0.6f).coerceIn(0f, 1f)
+
+/**
+ * The inside of a panel: [content] above, its buttons ([actions]) below. When the card is
+ * taller than the room left (a small screen, a large font, the keyboard up), the content
+ * scrolls and the buttons stay whole at the bottom, instead of being squeezed to nothing.
+ */
+@Composable
+fun PanelColumn(
+    modifier: Modifier,
+    spacing: Dp,
+    content: @Composable ColumnScope.() -> Unit,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(spacing)) {
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(spacing),
+            content = content,
+        )
+        actions()
+    }
+}

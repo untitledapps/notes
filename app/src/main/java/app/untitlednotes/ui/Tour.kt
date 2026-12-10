@@ -107,7 +107,7 @@ import kotlin.math.roundToInt
 
 /**
  * The guided tour: a few steps, each lighting up one thing on screen with a word on what it does.
- * Offered once after the first launch, replayed from Settings › About. [step] is the step shown
+ * Offered once after the first launch. [step] is the step shown
  * (null: no tour); [targets] are where the things to light up are, kept by [tourTarget].
  */
 object Tour {
@@ -164,7 +164,7 @@ fun tourSteps(modules: List<Int>, settingsTab: String, canPinWidget: Boolean): L
     TourStep(null, settingsTab, R.string.tour_settings_title, R.string.tour_settings_body),
 ).filter { (it.module == null || it.module in modules) && (it.extra != TourExtra.Widget || canPinWidget) }
 
-/** "Take the tour?", once after the first launch. Either answer is final: the tour stays in Settings. */
+/** "Take the tour?", once after the first launch. Either answer is final. */
 @Composable
 fun TourInvite(onStart: () -> Unit, onDecline: () -> Unit) {
     AlertDialog(

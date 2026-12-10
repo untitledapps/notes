@@ -38,7 +38,7 @@
     <string name="contrast_standard">Standard</string>
     <string name="contrast_medium">Moyen</string>
     <string name="contrast_high">Élevé</string>
-    <string name="whats_new_after_updates">Après les mises à jour</string>
+    <string name="whats_new_after_updates">Toujours</string>
     <string name="whats_new_never">Jamais</string>
     <plurals name="tasks_left">
         <item quantity="one">%d Tâche restante</item>
@@ -138,24 +138,24 @@
     <string name="onboarding_later">Tu pourras changer tout ça plus tard dans les Réglages.</string>
     <string name="allow">Autoriser</string>
     <plurals name="count_notes">
-        <item quantity="one">%d note</item>
-        <item quantity="many">%d notes</item>
-        <item quantity="other">%d notes</item>
+        <item quantity="one">%d Note</item>
+        <item quantity="many">%d Notes</item>
+        <item quantity="other">%d Notes</item>
     </plurals>
     <plurals name="count_tasks">
-        <item quantity="one">%d tâche</item>
-        <item quantity="many">%d tâches</item>
-        <item quantity="other">%d tâches</item>
+        <item quantity="one">%d Tâche</item>
+        <item quantity="many">%d Tâches</item>
+        <item quantity="other">%d Tâches</item>
     </plurals>
     <plurals name="count_stores">
-        <item quantity="one">%d magasin</item>
-        <item quantity="many">%d magasins</item>
-        <item quantity="other">%d magasins</item>
+        <item quantity="one">%d Magasin</item>
+        <item quantity="many">%d Magasins</item>
+        <item quantity="other">%d Magasins</item>
     </plurals>
     <plurals name="count_items">
-        <item quantity="one">%d article</item>
-        <item quantity="many">%d articles</item>
-        <item quantity="other">%d articles</item>
+        <item quantity="one">%d Article</item>
+        <item quantity="many">%d Articles</item>
+        <item quantity="other">%d Articles</item>
     </plurals>
     <string name="welcome_title">Bienvenue</string>
     <string name="welcome_body"># Untitled Notes\nLes notes gèrent le **gras**, l’*italique*, le ~~barré~~ et le `code`.\n\n## Listes à cocher\n- [ ] Appuie sur une case pour la cocher\n- [x] La liste continue toute seule quand tu appuies sur Entrée\n- Les puces simples marchent aussi\n\n> La barre de mise en forme en bas ajoute les styles sans taper un seul symbole.</string>
@@ -204,9 +204,9 @@
     <string name="bell_on">Activé</string>
     <string name="bell_off">Désactivé</string>
     <plurals name="tasks_moved_to_trash">
-        <item quantity="one">%d tâche mise à la corbeille</item>
-        <item quantity="many">%d tâches mises à la corbeille</item>
-        <item quantity="other">%d tâches mises à la corbeille</item>
+        <item quantity="one">%d Tâche mise à la corbeille</item>
+        <item quantity="many">%d Tâches mises à la corbeille</item>
+        <item quantity="other">%d Tâches mises à la corbeille</item>
     </plurals>
     <string name="other_aisle">Autre</string>
     <string name="no_items">Aucun article pour l’instant</string>
@@ -256,19 +256,19 @@
     <string name="aisle_color">Couleur de %1$s</string>
     <string name="rename_aisle">Renommer le rayon</string>
     <plurals name="items_cleared">
-        <item quantity="one">%d article retiré</item>
-        <item quantity="many">%d articles retirés</item>
-        <item quantity="other">%d articles retirés</item>
+        <item quantity="one">%d Article retiré</item>
+        <item quantity="many">%d Articles retirés</item>
+        <item quantity="other">%d Articles retirés</item>
     </plurals>
     <plurals name="aisles_count">
-        <item quantity="one">%d rayon</item>
-        <item quantity="many">%d rayons</item>
-        <item quantity="other">%d rayons</item>
+        <item quantity="one">%d Rayon</item>
+        <item quantity="many">%d Rayons</item>
+        <item quantity="other">%d Rayons</item>
     </plurals>
     <plurals name="trash_items">
-        <item quantity="one">%d élément</item>
-        <item quantity="many">%d éléments</item>
-        <item quantity="other">%d éléments</item>
+        <item quantity="one">%d Élément</item>
+        <item quantity="many">%d Éléments</item>
+        <item quantity="other">%d Éléments</item>
     </plurals>
     <plurals name="delete_items_title">
         <item quantity="one">Supprimer %d élément ?</item>
@@ -281,9 +281,9 @@
         <item quantity="other">%1$d éléments de la corbeille ont plus de %2$s. Ils seront supprimés définitivement maintenant.</item>
     </plurals>
     <plurals name="days">
-        <item quantity="one">%d jour</item>
-        <item quantity="many">%d jours</item>
-        <item quantity="other">%d jours</item>
+        <item quantity="one">%d Jour</item>
+        <item quantity="many">%d Jours</item>
+        <item quantity="other">%d Jours</item>
     </plurals>
     <string name="color_default_note">Couleur des nouvelles notes</string>
     <string name="color_default_task">Couleur des nouvelles tâches</string>
@@ -301,6 +301,7 @@
     <string name="section_general">Général</string>
     <string name="section_widgets">Widgets</string>
     <string name="section_data">Données</string>
+    <string name="section_updates">Mises à jour</string>
     <string name="open_on">Ouvrir l’app sur</string>
     <string name="hide_nav_on_scroll">Masquer la barre du bas en défilant</string>
     <string name="haptic_feedback">Vibrations</string>
@@ -344,8 +345,13 @@
     <string name="replace">Remplacer</string>
     <string name="colors">Couleurs</string>
     <string name="colors_help">Fond d’écran : les couleurs d’Android. Stylisé : tirées de ton fond d’écran. Perso : tirées d’une couleur que tu choisis. Material : les couleurs Material 3 de base.</string>
-    <string name="reminders_late">Tes rappels risquent d’arriver en retard</string>
-    <string name="allow_notifications">Autoriser les notifications</string>
+    <string name="reminders_late">Rappels en retard ?</string>
+    <string name="battery_fix">Régler</string>
+    <plurals name="settings_to_check">
+        <item quantity="one">%d Réglage à vérifier</item>
+        <item quantity="many">%d Réglages à vérifier</item>
+        <item quantity="other">%d Réglages à vérifier</item>
+    </plurals>
     <string name="style">Style</string>
     <string name="version">Version %1$s</string>
     <string name="made_by">Fait avec 💜 par Lythed*</string>
@@ -354,6 +360,20 @@
     <string name="whats_new">Nouveautés</string>
     <string name="licenses">Licences</string>
     <string name="report_bug">Signaler un bug</string>
+    <string name="updates_text">Conseillé : Obtainium surveille GitHub et installe chaque nouvelle version pour toi</string>
+    <string name="updates_check">Me prévenir</string>
+    <string name="updates_check_sub">À chaque lancement, l’appli demande à GitHub s’il y a une nouvelle mise à jour. Rien de plus.</string>
+    <string name="update_ask_title">Rester à jour ?</string>
+    <string name="update_ask_text">À chaque lancement, l’appli demande à GitHub s’il y a une nouvelle mise à jour. Rien de plus.\n\nEncore mieux : Obtainium surveille GitHub et installe les mises à jour pour toi.</string>
+    <string name="update_no_thanks">Non merci</string>
+    <string name="update_found_title">La mise à jour %1$s est sortie</string>
+    <string name="update_found_text">Télécharge-la et installe-la par-dessus. Tu ne perds aucune donnée.\n\nEncore mieux : Obtainium surveille GitHub et installe les mises à jour pour toi.</string>
+    <string name="update_download">Télécharger</string>
+    <string name="update_later">Plus tard</string>
+    <string name="update_old_title">Une mise à jour est peut-être sortie</string>
+    <string name="update_old_text">Ça fait plus d’un mois. Active « Me prévenir » pour ne rater aucune mise à jour.\n\nEncore mieux : Obtainium surveille GitHub et installe les mises à jour pour toi.</string>
+    <string name="updates_latest">Dernière version</string>
+    <string name="updates_obtainium">Mises à jour automatiques</string>
     <string name="keep_deleted">Durée de la corbeille</string>
     <string name="keep_deleted_help">Les notes et tâches supprimées peuvent être restaurées d’ici là.</string>
     <string name="widget_named">Widget %1$s</string>
@@ -368,19 +388,19 @@
     <string name="duration_year">1 an</string>
     <string name="duration_6_months">6 mois</string>
     <plurals name="days_left">
-        <item quantity="one">%d jour restant</item>
-        <item quantity="many">%d jours restants</item>
-        <item quantity="other">%d jours restants</item>
+        <item quantity="one">%d Jour restant</item>
+        <item quantity="many">%d Jours restants</item>
+        <item quantity="other">%d Jours restants</item>
     </plurals>
     <plurals name="widget_left">
-        <item quantity="one">%d restante</item>
-        <item quantity="many">%d restantes</item>
-        <item quantity="other">%d restantes</item>
+        <item quantity="one">%d Restante</item>
+        <item quantity="many">%d Restantes</item>
+        <item quantity="other">%d Restantes</item>
     </plurals>
     <plurals name="widget_to_buy">
-        <item quantity="one">%d à acheter</item>
-        <item quantity="many">%d à acheter</item>
-        <item quantity="other">%d à acheter</item>
+        <item quantity="one">%d À acheter</item>
+        <item quantity="many">%d À acheter</item>
+        <item quantity="other">%d À acheter</item>
     </plurals>
     <string name="widget_module_off">%1$s est désactivé dans les Réglages</string>
     <string name="all_done">Tout est fait</string>
@@ -449,24 +469,24 @@
     <string name="repeat_on_schedule">À date fixe</string>
     <string name="repeat_from_done">Après l’avoir faite</string>
     <plurals name="after_done_days">
-        <item quantity="one">%d jour après l’avoir faite</item>
-        <item quantity="many">%d jours après l’avoir faite</item>
-        <item quantity="other">%d jours après l’avoir faite</item>
+        <item quantity="one">%d Jour après l’avoir faite</item>
+        <item quantity="many">%d Jours après l’avoir faite</item>
+        <item quantity="other">%d Jours après l’avoir faite</item>
     </plurals>
     <plurals name="after_done_weeks">
-        <item quantity="one">%d semaine après l’avoir faite</item>
-        <item quantity="many">%d semaines après l’avoir faite</item>
-        <item quantity="other">%d semaines après l’avoir faite</item>
+        <item quantity="one">%d Semaine après l’avoir faite</item>
+        <item quantity="many">%d Semaines après l’avoir faite</item>
+        <item quantity="other">%d Semaines après l’avoir faite</item>
     </plurals>
     <plurals name="after_done_months">
-        <item quantity="one">%d mois après l’avoir faite</item>
-        <item quantity="many">%d mois après l’avoir faite</item>
-        <item quantity="other">%d mois après l’avoir faite</item>
+        <item quantity="one">%d Mois après l’avoir faite</item>
+        <item quantity="many">%d Mois après l’avoir faite</item>
+        <item quantity="other">%d Mois après l’avoir faite</item>
     </plurals>
     <plurals name="after_done_years">
-        <item quantity="one">%d an après l’avoir faite</item>
-        <item quantity="many">%d ans après l’avoir faite</item>
-        <item quantity="other">%d ans après l’avoir faite</item>
+        <item quantity="one">%d An après l’avoir faite</item>
+        <item quantity="many">%d Ans après l’avoir faite</item>
+        <item quantity="other">%d Ans après l’avoir faite</item>
     </plurals>
     <string name="quick_reminder">Rappel %1$s. Appuie pour l’enlever</string>
     <string name="quick_reminder_dropped">Sans rappel (%1$s). Appuie pour le remettre</string>
@@ -488,14 +508,13 @@
     <string name="manage_labels">Gérer les labels</string>
     <string name="all_task_settings">Tous les réglages des tâches</string>
     <string name="tour_invite_title">On fait le tour ?</string>
-    <string name="tour_invite_body">Une minute pour découvrir les gestes qui font gagner du temps. Tu pourras la revoir dans les Réglages.</string>
+    <string name="tour_invite_body">Une minute pour découvrir les gestes qui font gagner du temps.</string>
     <string name="tour_start">C’est parti</string>
     <string name="tour_decline">Non merci</string>
     <string name="tour_next">Suivant</string>
     <string name="tour_skip">Passer</string>
     <string name="tour_done">C’est noté !</string>
     <string name="tour_step">Visite, étape %1$d sur %2$d</string>
-    <string name="tour_replay">Revoir la visite</string>
     <string name="tour_nav_title">Trois espaces, un geste</string>
     <string name="tour_nav_body">Notes, tâches et courses. Glisse d’un écran à l’autre ou touche un onglet.</string>
     <string name="tour_note_title">Une idée ?</string>

@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import app.untitlednotes.ui.components.PanelColumn
 import app.untitlednotes.ui.components.AccentPicker
 import app.untitlednotes.ui.theme.Accent
 import app.untitlednotes.ui.components.FirstHint
@@ -494,10 +495,10 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
         // The suggestions come and go as you type: the card grows and shrinks smoothly.
-        Column(
+        PanelColumn(
             Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+            16.dp,
+            content = {
             Text(stringResource(R.string.add_to_store, store.name), style = MaterialTheme.typography.titleLarge, color = accent.strong)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 FirstHint(vm, Hints.GROCERY_QUANTITY, stringResource(R.string.hint_grocery_quantity), Modifier.weight(1f)) {
@@ -534,12 +535,13 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
                 Text(stringResource(R.string.aisle), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 AisleChips(store, aisleId) { aisleId = it }
             }
+        }, actions = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.done)) }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = ::add, enabled = name.isNotBlank()) { Text(stringResource(R.string.add)) }
             }
-        }
+        })
     }
 }
 
@@ -614,7 +616,7 @@ internal fun NewStoreForm(vm: AppViewModel, modifier: Modifier = Modifier, onCre
         vm.updateStore(id) { it.copy(accent = accent) }
         onCreated(id)
     }
-    Column(modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    PanelColumn(modifier.fillMaxWidth().padding(24.dp), 16.dp, content = {
         Text(stringResource(R.string.new_store), style = MaterialTheme.typography.titleLarge, color = ink)
         OutlinedTextField(
             name, { name = it },
@@ -638,10 +640,11 @@ internal fun NewStoreForm(vm: AppViewModel, modifier: Modifier = Modifier, onCre
             }
         }
         AccentPicker(accent, { accent = it })
+    }, actions = {
         Button(onClick = ::create, enabled = name.isNotBlank(), modifier = Modifier.align(Alignment.End)) {
             Text(stringResource(R.string.create))
         }
-    }
+    })
 }
 
 private val number = Regex("""\d+""")
@@ -723,7 +726,7 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
     fun setQty(v: String) { qty = v; vm.updateGrocery(id) { it.copy(quantity = v) } }
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PanelColumn(Modifier.fillMaxWidth().padding(20.dp), 16.dp, content = {
             BasicTextField(
                 name, { name = it; vm.updateGrocery(id) { g -> g.copy(name = it) } },
                 textStyle = MaterialTheme.typography.headlineSmall.copy(color = MaterialTheme.colorScheme.onSurface),
@@ -743,7 +746,9 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
             if (store.usesAisles) {
                 AisleChips(store, item.aisleId) { a -> vm.updateGrocery(id) { it.copy(aisleId = a) } }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        }, actions = {
+            // On a narrow screen or with a large font, the buttons go on two lines rather than squeeze.
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, itemVerticalAlignment = Alignment.CenterVertically) {
                 TextButton(
                     onClick = { haptic(HapticFeedbackType.Reject); vm.deleteGrocery(id); peek.close(deleted = true) },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
@@ -757,7 +762,7 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
                 }
                 Button(onClick = { haptic(HapticFeedbackType.Confirm); peek.close() }) { Text(stringResource(R.string.done)) }
             }
-        }
+        })
     }
 }
 

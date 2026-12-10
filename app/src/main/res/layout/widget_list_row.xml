@@ -18,16 +18,16 @@
         android:textStyle="bold"
         android:visibility="gone" />
 
-    <!-- A real check box: the system animates it the moment it is tapped. -->
-    <CheckBox
+    <!-- Before Android 12 a widget or notification cannot hold a check box: a picture of one, tinted in code. -->
+    <ImageView
         android:id="@+id/check"
         android:layout_width="32dp"
         android:layout_height="34dp"
         android:layout_marginEnd="6dp"
         android:background="@null"
-        android:button="@drawable/widget_check"
+        android:src="@drawable/widget_check_off"
+        android:scaleType="center"
         android:contentDescription="@string/widget_check"
-        android:gravity="center"
         android:visibility="gone" />
 
     <LinearLayout

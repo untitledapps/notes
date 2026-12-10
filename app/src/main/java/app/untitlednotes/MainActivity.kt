@@ -3,7 +3,9 @@ package app.untitlednotes
 import app.untitlednotes.system.NoteLock
 import app.untitlednotes.ui.AddRequest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -42,6 +44,15 @@ class MainActivity : ComponentActivity() {
                     requestedStore = requestedStore, onStoreHandled = { requestedStore = null },
                     showWhatsNew = whatsNewRequested, onWhatsNewShown = { whatsNewRequested = false },
                 )
+            }
+        }
+        // Before Android 9, a view that lets go of the focus hands it to the first focusable one:
+        // the quick task field would light up (and keep its glow turning) after a tap elsewhere.
+        // The content frame takes that focus instead; a tap still focuses a field as usual.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            findViewById<ViewGroup>(android.R.id.content).apply {
+                isFocusableInTouchMode = true
+                descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
             }
         }
     }

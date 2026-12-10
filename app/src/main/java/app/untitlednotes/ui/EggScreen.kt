@@ -22,7 +22,13 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.dynamicDarkColorScheme
+import app.untitlednotes.app
+import app.untitlednotes.ui.theme.systemColorScheme
+import app.untitlednotes.ui.theme.LocalIsDark
+import androidx.compose.runtime.DisposableEffect
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.SystemBarStyle
+import androidx.activity.ComponentActivity
 import androidx.compose.material3.toPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -264,7 +270,19 @@ fun EggScreen(version: String, onBack: () -> Unit) {
     val haptic by rememberUpdatedState(rememberHaptics())
     val context = LocalContext.current
     // Wallpaper colors in dark tones: they shine on the black sky even with a light app theme.
-    val scheme = remember(context) { dynamicDarkColorScheme(context) }
+    val scheme = remember(context) { systemColorScheme(context, context.app.store.settings, dark = true) }
+    // A night sky: light bar icons and no light scrim behind the three-button bar (Android 10+
+    // puts one there for a light app theme). The app's own style comes back on the way out.
+    val appDark = LocalIsDark.current
+    DisposableEffect(context) {
+        val activity = context as? ComponentActivity
+        val night = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        activity?.enableEdgeToEdge(night, night)
+        onDispose {
+            val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { appDark }
+            activity?.enableEdgeToEdge(style, style)
+        }
+    }
     val colors = remember(scheme) {
         SkyColors(
             background = lerp(Color.Black, scheme.primary, 0.012f),

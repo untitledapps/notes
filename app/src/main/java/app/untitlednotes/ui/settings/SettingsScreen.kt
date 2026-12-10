@@ -1,6 +1,6 @@
 package app.untitlednotes.ui.settings
 
-import app.untitlednotes.ui.Tour
+import androidx.compose.material.icons.rounded.Update
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.core.net.toUri
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import app.untitlednotes.ui.notes.headline
 import app.untitlednotes.ui.theme.wallpaperColor
@@ -91,6 +92,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Favorite
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.EditNote
@@ -168,6 +170,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import app.untitlednotes.R
+import app.untitlednotes.system.Updates
 import app.untitlednotes.data.AppStore
 import app.untitlednotes.ui.theme.appColorScheme
 import app.untitlednotes.widget.UntitledWidgetReceiver
@@ -267,6 +270,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
     val groceriesTitle = stringResource(R.string.tab_groceries)
     val widgetsTitle = stringResource(R.string.section_widgets)
     val dataTitle = stringResource(R.string.section_data)
+    val updatesTitle = stringResource(R.string.section_updates)
     val sections = rememberSettingsSections(
         mapOf(
             appearanceTitle to Icons.Outlined.Palette,
@@ -276,6 +280,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
             groceriesTitle to Icons.Outlined.ShoppingCart,
             widgetsTitle to Icons.Outlined.Widgets,
             dataTitle to Icons.Outlined.Storage,
+            updatesTitle to Icons.Outlined.Update,
         ),
     )
 
@@ -370,6 +375,18 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
             { NavRow(stringResource(R.string.trash), if (vm.trashCount == 0) stringResource(R.string.trash_empty) else pluralStringResource(R.plurals.trash_items, vm.trashCount, vm.trashCount), onClick = onTrash) },
             { TrashDurationRow(s.trashDays, vm::purgedBy) { v -> set { it.copy(trashDays = v) } } },
         )
+        // Staying up to date without a store: Obtainium is the advice, checking at launch the option.
+        section(
+            updatesTitle,
+            { NavRow(stringResource(R.string.updates_obtainium), stringResource(R.string.updates_text)) { Updates.addToObtainium(context) } },
+            {
+                SwitchRow(stringResource(R.string.updates_check), stringResource(R.string.updates_check_sub), s.checkUpdates) { v ->
+                    set { it.copy(checkUpdates = v, seenHints = it.seenHints + Updates.ASKED) }
+                }
+            },
+            { NavRow(stringResource(R.string.updates_latest)) { Updates.open(context, "${Updates.GITHUB_URL}/releases/latest") } },
+            { ChoiceRow(stringResource(R.string.show_whats_new), WhatsNewMode.entries, s.whatsNew, { stringResource(it.label) }) { v -> set { it.copy(whatsNew = v) } } },
+        )
         // About: always shown, at the very bottom.
         item(key = "about") {
             Surface(
@@ -379,8 +396,6 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
             ) {
                 Column {
                     AboutCard(context.app.versionName.ifEmpty { "?" }, onEgg, onWhatsNew, onLicenses)
-                    ChoiceRow(stringResource(R.string.show_whats_new), WhatsNewMode.entries, s.whatsNew, { stringResource(it.label) }) { v -> set { it.copy(whatsNew = v) } }
-                    NavRow(stringResource(R.string.tour_replay)) { Tour.step = 0; onBack() }
                 }
             }
         }
@@ -482,27 +497,42 @@ private fun ReliabilityCard(
     onBattery: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val toCheck = listOf(notificationsOk, batteryOk).count { !it }
+    // Neutral like the sections below it: only the bell says something is wrong. One line per
+    // setting to fix, each with its own button; a line goes away once its setting is right.
     Surface(
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = colors.surfaceContainer,
         modifier = modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp),
     ) {
-        Column(Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.NotificationsActive, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+        Column {
+            Row(Modifier.padding(start = 16.dp, end = 20.dp, top = 16.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(40.dp).background(colors.errorContainer, CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.NotificationsActive, null, Modifier.size(22.dp), tint = colors.onErrorContainer)
+                }
                 Spacer(Modifier.width(16.dp))
-                Text(stringResource(R.string.reminders_late), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                Column {
+                    Text(stringResource(R.string.reminders_late), style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        pluralStringResource(R.plurals.settings_to_check, toCheck, toCheck),
+                        style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    )
+                }
             }
-            // Wraps when the buttons do not fit side by side (longer languages).
-            FlowRow(
-                Modifier.padding(top = 12.dp, start = 40.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (!notificationsOk) FilledTonalButton(onClick = onNotifications) { Text(stringResource(R.string.allow_notifications)) }
-                if (!batteryOk) FilledTonalButton(onClick = onBattery) { Text(stringResource(R.string.battery)) }
-            }
+            if (!notificationsOk) FixRow(stringResource(R.string.notifications), stringResource(R.string.allow), onNotifications)
+            if (!batteryOk) FixRow(stringResource(R.string.battery), stringResource(R.string.battery_fix), onBattery)
         }
+    }
+}
+
+/** A setting to fix: its name, then the button that opens the right screen. */
+@Composable
+private fun FixRow(title: String, action: String, onClick: () -> Unit) {
+    HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.surface)
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Button(onClick = onClick) { Text(action) }
     }
 }
 
@@ -531,7 +561,7 @@ private fun PaletteChip(seed: Color, choice: PaletteChoice, selected: Boolean, o
 }
 
 /** Where the code lives. */
-private const val GITHUB_URL = "https://github.com/untitledapps/notes"
+private const val GITHUB_URL = Updates.GITHUB_URL
 
 /**
  * About, centered: the logo (tap it five times in a row for the hidden screen: each tap bumps
@@ -595,9 +625,15 @@ private fun AboutCard(version: String, onEgg: () -> Unit, onWhatsNew: () -> Unit
             Spacer(Modifier.width(8.dp))
             Text(stringResource(R.string.star_on_github))
         }
-        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = onWhatsNew) { Text(stringResource(R.string.whats_new)) }
-            OutlinedButton(onClick = onLicenses) { Text(stringResource(R.string.licenses)) }
+        // Side by side, or one under the other when a narrow screen or large text has no room:
+        // a button's label never breaks mid-word.
+        FlowRow(
+            Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilledTonalButton(onClick = onWhatsNew) { Text(stringResource(R.string.whats_new), maxLines = 1, softWrap = false) }
+            OutlinedButton(onClick = onLicenses) { Text(stringResource(R.string.licenses), maxLines = 1, softWrap = false) }
         }
         TextButton(
             onClick = { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, bugReportUri(version))) } },

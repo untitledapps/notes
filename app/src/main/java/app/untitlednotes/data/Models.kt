@@ -61,6 +61,9 @@ data class TaskItem(
 @Serializable
 data class Step(val id: Long, val text: String, val done: Boolean = false)
 
+/** "2/5": its steps done out of all, as the widget and the notification show them. */
+fun TaskItem.stepsCount(): String = "${steps.count { it.done }}/${steps.size}"
+
 /** The task with a new step at the end. */
 /** Its reminder has passed and it is still to do: shown in red in the app, the widget and the notification. */
 fun TaskItem.isLate(now: LocalDateTime = LocalDateTime.now()): Boolean = !done && reminder?.isBefore(now) == true
@@ -230,11 +233,15 @@ data class AppSettings(
     val tourStep: Int? = null,
     /** The sample task the tour made for its swipe, removed when the tour ends. */
     val tourDemo: Long? = null,
+    /** Ask GitHub at each launch whether a newer version is out (the only use of the internet). */
+    val checkUpdates: Boolean = false,
+    /** "A newer version may be out" waits until then ("Later"). */
+    val updateReminderAt: Long? = null,
 )
 // endregion
 
 /** The settings without the app's own bookkeeping: what reminders, notifications and widgets show. */
-fun AppSettings.shownPart(): AppSettings = copy(seenHints = emptySet(), lastSeenVersion = null, lastBackupAt = null, tourStep = null, tourDemo = null)
+fun AppSettings.shownPart(): AppSettings = copy(seenHints = emptySet(), lastSeenVersion = null, lastBackupAt = null, tourStep = null, tourDemo = null, checkUpdates = false, updateReminderAt = null)
 
 /** Whether the module of a tab is on (0 Notes, 1 Tasks, 2 Groceries). */
 fun AppSettings.moduleOn(tab: Int): Boolean = when (tab) {

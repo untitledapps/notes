@@ -8,6 +8,7 @@ import app.untitlednotes.system.NoteLock
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
+import app.untitlednotes.ui.components.PanelColumn
 import app.untitlednotes.ui.components.FavoriteStar
 import app.untitlednotes.ui.components.AddFab
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -209,7 +210,7 @@ private fun SearchPill(query: String, onQuery: (String) -> Unit, modifier: Modif
                 modifier = Modifier.weight(1f),
                 decorationBox = { inner ->
                     if (query.isEmpty()) {
-                        Text(stringResource(R.string.search_notes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.search_notes), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 },
@@ -323,7 +324,7 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
     var title by remember { mutableStateOf(note.title) }
 
     Surface(color = c.container, contentColor = c.onContainer) {
-        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        PanelColumn(Modifier.fillMaxWidth().padding(20.dp), 14.dp, content = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicTextField(
                     title, { title = it; vm.updateNote(id) { n -> n.copy(title = it) } },
@@ -354,6 +355,7 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
             }
             LabelPicker(vm, note.tags, { t -> vm.updateNote(id) { it.copy(tags = t) } })
             AccentPicker(note.accent, { a -> vm.updateNote(id) { it.copy(accent = a) } })
+        }, actions = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 ConfirmDeleteButton(
                     label = stringResource(R.string.delete),
@@ -371,7 +373,7 @@ private fun NotePeek(vm: AppViewModel, id: Long, onOpen: () -> Unit) {
                     colors = ButtonDefaults.buttonColors(containerColor = c.strong, contentColor = c.container),
                 ) { Text(stringResource(R.string.open)) }
             }
-        }
+        })
     }
 }
 

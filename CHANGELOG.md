@@ -4,6 +4,20 @@ Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 MAJOR changes break compatibility (e.g. the backup format), MINOR adds features, PATCH fixes bugs.
 The version is set in `app/build.gradle.kts` (`appVersion`).
 
+## 1.3.0
+- Everywhere
+  - Runs on Android 8 and up, not just Android 12. Below 12, colors come from the app's own palette.
+  - Fits small screens and large text better.
+- Updates
+  - New Updates section in Settings. Obtainium is recommended: it installs each new version for you.
+  - "Notify me": at each launch, the app asks GitHub if there's a new update. Nothing more. Off unless you turn it on.
+  - No Obtainium and no "Notify me"? After a month, a reminder that an update may be out.
+- Tasks
+  - The widget and the notification show a task's steps: "2/5".
+- Settings
+  - Clearer card when reminders could run late, with a button for each setting to fix.
+  - The tour can't be replayed anymore: it's offered once, on first launch.
+
 ## 1.2.0
 - Getting started
   - A short guided tour on first launch: try the swipe, see a quick task read its date, add the widget. Replay it from Settings.

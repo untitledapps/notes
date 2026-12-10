@@ -450,7 +450,7 @@ private fun Home(
                 }
             }
 
-            // The guided tour: offered once, replayed from Settings. Each step brings its tab.
+            // The guided tour: offered once. Each step brings its tab.
             val context = LocalContext.current
             val widgets = remember { AppWidgetManager.getInstance(context) }
             val tourSteps = remember(tabs) { tourSteps(tabs.map { it.ordinal }, Tour.tab(SETTINGS_TAB), widgets.isRequestPinAppWidgetSupported) }
@@ -472,6 +472,8 @@ private fun Home(
             if (step == null && canInvite && Tour.SEEN !in settings.seenHints) {
                 TourInvite(onStart = { seenTour(); Tour.step = 0 }, onDecline = seenTour)
             }
+            // Then, and never during the tour or over "What's new": staying up to date.
+            if (step == null && canInvite && Tour.SEEN in settings.seenHints) UpdatePrompts(vm)
             // A tour picked up after a restart waits for "What's new" to be closed.
             if (step != null && canInvite) {
                 if (step !in tourSteps.indices) {

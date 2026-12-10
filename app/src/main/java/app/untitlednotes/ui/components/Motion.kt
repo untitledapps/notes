@@ -63,6 +63,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -193,21 +194,26 @@ fun EmptyState(icon: ImageVector, title: String, modifier: Modifier = Modifier, 
     val t = rememberInfiniteTransition(label = "float")
     val y by t.animateFloat(-4f, 4f, infiniteRepeatable(tween(2200), RepeatMode.Reverse), label = "y")
     val r by t.animateFloat(-3f, 3f, infiniteRepeatable(tween(3100), RepeatMode.Reverse), label = "r")
+    // On a short screen (or with a large font) it gets smaller, so the bottom button never covers it.
+    val height = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val short = height < 720.dp
+    // A very short screen (small phone, large text): just the words, the picture would push them under the button.
+    val tiny = height < 600.dp
     Column(
-        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 48.dp),
+        modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = if (short) 16.dp else 48.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(
+        if (!tiny) Box(
             Modifier
                 .graphicsLayer { translationY = y.dp.toPx(); rotationZ = r }
-                .size(96.dp)
-                .clip(RoundedCornerShape(32.dp))
+                .size(if (short) 72.dp else 96.dp)
+                .clip(RoundedCornerShape(if (short) 24.dp else 32.dp))
                 .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(44.dp))
+            Icon(icon, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(if (short) 34.dp else 44.dp))
         }
-        Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 24.dp), textAlign = TextAlign.Center)
+        Text(title, style = if (short) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = if (tiny) 0.dp else if (short) 16.dp else 24.dp), textAlign = TextAlign.Center)
         if (body != null) Text(
             // Balanced lines: no word left alone on the last one.
             body, style = MaterialTheme.typography.bodyMedium.copy(lineBreak = LineBreak.Heading), color = MaterialTheme.colorScheme.onSurfaceVariant,

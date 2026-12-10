@@ -8,13 +8,13 @@
 
 <a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/untitledapps/notes/badges/version-dark.svg" /><img src="https://raw.githubusercontent.com/untitledapps/notes/badges/version-light.svg" alt="Latest version" /></picture></a>
 <a href="https://github.com/untitledapps/notes/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/untitledapps/notes/badges/downloads-dark.svg" /><img src="https://raw.githubusercontent.com/untitledapps/notes/badges/downloads-light.svg" alt="Downloads" /></picture></a>
-<a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/android-dark.svg" /><img src="docs/badges/android-light.svg" alt="Android 12+" /></picture></a>
+<a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/android-dark.svg" /><img src="docs/badges/android-light.svg" alt="Android 8+" /></picture></a>
 <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/license-dark.svg" /><img src="docs/badges/license-light.svg" alt="License: GPL-3.0" /></picture></a>
 
 <a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/download-dark.svg" /><img src="docs/badges/download-light.svg" alt="Download the APK" height="52" /></picture></a>&nbsp;
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/untitledapps/notes"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/obtainium-dark.svg" /><img src="docs/badges/obtainium-light.svg" alt="Get it on Obtainium" height="52" /></picture></a>
 
-[Features](#-features) · [On purpose](#-on-purpose) · [Privacy](#-privacy) · [FAQ](#-faq)
+[Features](#-features) · [On purpose](#%EF%B8%8F-on-purpose) · [Privacy](#-privacy) · [FAQ](#-faq)
 
 An Android app for the small lists of everyday life. Everything stays on your phone.
 
@@ -51,7 +51,7 @@ Untitled Notes leaves things out, on purpose:
 
 <h2 align="center">🔒 Privacy</h2>
 
-- **No Internet permission**: the app cannot send anything anywhere.
+- **Internet only for updates, and only if you say yes**: at each launch, the app asks GitHub if there’s a new update. Nothing more.
 - **No cloud backup**: Android's cloud backup and phone-to-phone transfer are turned off.
 - **Notifications, alarms and run at startup** are only used for your reminders, and for the task
   list if you pin it to the notifications.
@@ -70,7 +70,8 @@ Untitled Notes leaves things out, on purpose:
 | Run at startup | Set reminders again after the phone restarts. |
 | Ignore battery optimizations | Only if you allow it. Keeps reminders on time on phones that stop apps in the background. |
 | Fingerprint or screen lock | Unlock the notes you locked. |
-| Wake lock, Foreground Service, Network state | Added by Android's workManager library, which runs the daily backup. Network state only tells whether a connection exists; without the internet permission the app still cannot use it. |
+| Internet | Only if you turn on Settings › Updates › “Notify me”: at each launch, the app asks GitHub if there’s a new update. |
+| Wake lock, Foreground Service, Network state | Added by Android's workManager library, which runs the daily backup. Network state only tells whether a connection exists. |
 
 </details>
 
@@ -161,7 +162,7 @@ Yes: hold the bell, then pick which labels show up. Handy for daily routines.
 
 <br />
 
-Sync needs the Internet and usually an account. The app has neither, so your lists never leave
+Sync needs a server and usually an account. The app has neither, so your lists never leave
 your phone. To copy them elsewhere, use **Export** and **Import**.
 
 </details>
