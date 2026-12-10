@@ -7,10 +7,12 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.ContentResolver
 import android.content.Context
+import android.os.Build
 import android.content.Intent
 import android.media.AudioAttributes
 import android.view.View
 import android.content.res.ColorStateList
+import app.untitlednotes.data.stepsCount
 import app.untitlednotes.data.isLate
 import android.widget.RemoteViews
 import android.net.Uri
@@ -198,17 +200,30 @@ object Notifications {
         PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** The check's gray before Android 12, readable on the light and the dark notification shade. */
+    private const val NEUTRAL_CHECK = 0xFF8A8A8A.toInt()
+
     private fun cell(context: Context, t: TaskItem, lines: Int): RemoteViews {
         val r = RemoteViews(context.packageName, R.layout.notif_task_row)
         r.setTextViewText(R.id.text, t.text)
         r.setInt(R.id.text, "setMaxLines", lines)
+        r.setViewVisibility(R.id.steps, if (t.steps.isEmpty()) View.GONE else View.VISIBLE)
+        r.setTextViewText(R.id.steps, t.stepsCount())
         // Late: in red, like in the app (a red that reads on the light and the dark shade).
-        if (t.isLate()) r.setColor(R.id.text, "setTextColor", R.color.overdue)
-        // A real check box: the system plays its fill the moment it's tapped, then the task goes.
-        if (t.accent.isNone) r.setColorStateListAttr(R.id.check, "setButtonTintList", android.R.attr.textColorSecondary)
-        else r.setColorStateList(R.id.check, "setButtonTintList", ColorStateList.valueOf(t.accent.swatch().toArgb()))
+        val done = taskAction(context, TaskActionReceiver.DONE, t.id)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (t.isLate()) r.setColor(R.id.text, "setTextColor", R.color.overdue)
+            // A real check box: the system plays its fill the moment it's tapped, then the task goes.
+            if (t.accent.isNone) r.setColorStateListAttr(R.id.check, "setButtonTintList", android.R.attr.textColorSecondary)
+            else r.setColorStateList(R.id.check, "setButtonTintList", ColorStateList.valueOf(t.accent.swatch().toArgb()))
+            r.setOnCheckedChangeResponse(R.id.check, RemoteViews.RemoteResponse.fromPendingIntent(done))
+        } else {
+            // Android 8-11: a picture of the check (layout/notif_task_row), tapped like a button.
+            if (t.isLate()) r.setTextColor(R.id.text, context.getColor(R.color.overdue))
+            r.setInt(R.id.check, "setColorFilter", if (t.accent.isNone) NEUTRAL_CHECK else t.accent.swatch().toArgb())
+            r.setOnClickPendingIntent(R.id.check, done)
+        }
         r.setOnClickPendingIntent(R.id.row, openTasks(context))
-        r.setOnCheckedChangeResponse(R.id.check, RemoteViews.RemoteResponse.fromPendingIntent(taskAction(context, TaskActionReceiver.DONE, t.id)))
         r.setContentDescription(R.id.check, context.getString(R.string.task_done_named, t.text))
         return r
     }

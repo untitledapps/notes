@@ -17,7 +17,7 @@ android {
     }
 
     defaultConfig {
-        minSdk = 31
+        minSdk = 26
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

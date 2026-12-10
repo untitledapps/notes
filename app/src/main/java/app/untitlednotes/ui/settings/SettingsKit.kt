@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -83,6 +84,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.unit.dp
 import app.untitlednotes.ui.components.PredictiveBackPage
 import app.untitlednotes.ui.components.followBounce
@@ -398,13 +402,24 @@ fun <T> ChoiceRow(title: String, options: List<T>, selected: T, label: @Composab
     val haptic = rememberHaptics()
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp)) {
         HelpTitle(title, help)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-            options.forEachIndexed { i, option ->
-                SegmentedButton(
-                    selected = option == selected,
-                    onClick = { haptic(HapticFeedbackType.SegmentTick); onSelect(option) },
-                    shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                ) { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            // Narrow buttons (small screen, large text): no check mark, its room goes to the label.
+            val roomy = maxWidth / options.size >= 150.dp
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                options.forEachIndexed { i, option ->
+                    SegmentedButton(
+                        selected = option == selected,
+                        onClick = { haptic(HapticFeedbackType.SegmentTick); onSelect(option) },
+                        shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                        icon = { if (roomy) SegmentedButtonDefaults.Icon(option == selected) },
+                    ) {
+                        // On a narrow screen or with large text, the label shrinks a little before it is cut.
+                        Text(
+                            label(option), maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = LocalTextStyle.current.fontSize),
+                        )
+                    }
+                }
             }
         }
     }

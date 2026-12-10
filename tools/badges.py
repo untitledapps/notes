@@ -8,6 +8,7 @@ Text is set in the viewer's UI font and stretched to a width measured with Inter
 metrics (textLength), so a badge keeps its shape whatever font draws it.
 """
 import os
+import re
 import sys
 from xml.sax.saxutils import escape
 
@@ -94,12 +95,24 @@ def downloads(n: int) -> str:
     return f"{short} downloads"
 
 
+# The Android version each API level shipped with (the badge shows the app's minSdk).
+ANDROID_VERSIONS = {26: "8", 27: "8.1", 28: "9", 29: "10", 30: "11", 31: "12", 32: "12L", 33: "13", 34: "14", 35: "15", 36: "16"}
+
+
+def min_android() -> str:
+    """The app's minimum Android version, read from app/build.gradle.kts."""
+    gradle = os.path.join(os.path.dirname(__file__), "..", "app", "build.gradle.kts")
+    with open(gradle, encoding="utf-8") as f:
+        level = int(re.search(r"minSdk\s*=\s*(\d+)", f.read()).group(1))
+    return ANDROID_VERSIONS[level]
+
+
 def main(args: list) -> None:
     if args[:1] == ["static"] and len(args) == 2:
         out = args[1]
         write(out, "download", lambda m: button("Download the APK", "download", THEMES["button"][m]))
         write(out, "obtainium", lambda m: button("Get it on Obtainium", "obtainium", THEMES["button"][m]))
-        write(out, "android", lambda m: badge("Android 12+", "android", THEMES["badge"][m]))
+        write(out, "android", lambda m: badge(f"Android {min_android()}+", "android", THEMES["badge"][m]))
         write(out, "license", lambda m: badge("GPL-3.0", "license", THEMES["badge"][m]))
     elif args[:1] == ["live"] and len(args) == 4:
         out, version, count = args[1], args[2].lstrip("v"), int(args[3])

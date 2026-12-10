@@ -3,6 +3,7 @@ package app.untitlednotes.ui.tasks
 import androidx.compose.foundation.gestures.animateScrollBy
 import app.untitlednotes.ui.tourTarget
 import app.untitlednotes.ui.Tour
+import app.untitlednotes.ui.components.PanelColumn
 import app.untitlednotes.ui.components.FirstHint
 import app.untitlednotes.ui.components.Hints
 import app.untitlednotes.data.withStep
@@ -699,7 +700,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
     }
 
     Surface(color = c.container, contentColor = c.onContainer) {
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PanelColumn(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), 12.dp, content = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CheckCircle(task.done, c.strong, {
                     Sounds.play(if (task.done) Sounds.Effect.TaskUndone else Sounds.Effect.TaskDone)
@@ -741,6 +742,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                     ),
                 )
             }
+        }, actions = {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 ConfirmDeleteButton(
                     label = stringResource(R.string.delete),
@@ -758,7 +760,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                     colors = ButtonDefaults.buttonColors(containerColor = c.strong, contentColor = c.container),
                 ) { Text(stringResource(R.string.done)) }
             }
-        }
+        })
     }
 }
 
@@ -1012,15 +1014,15 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
     LaunchedEffect(Unit) { focus.requestFocus() }
     val preview = accent.colors()
 
+    fun add() {
+        if (text.isBlank()) return
+        haptic(HapticFeedbackType.Confirm)
+        store.addTask(text, detail, accent, reminder, tags, repeat)
+        onClose()
+    }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.fillMaxWidth().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        PanelColumn(Modifier.fillMaxWidth().padding(24.dp), 16.dp, content = {
             Text(stringResource(R.string.new_task), style = MaterialTheme.typography.titleLarge, color = if (accent.isNone) MaterialTheme.colorScheme.onSurface else preview.strong)
-            fun add() {
-                if (text.isBlank()) return
-                haptic(HapticFeedbackType.Confirm)
-                store.addTask(text, detail, accent, reminder, tags, repeat)
-                onClose()
-            }
             OutlinedTextField(
                 text, { text = it }, Modifier.fillMaxWidth().focusRequester(focus),
                 placeholder = { Text(stringResource(R.string.new_task_placeholder)) }, singleLine = true,
@@ -1038,12 +1040,13 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
             LabelPicker(store, tags, { tags = it })
             Text(stringResource(R.string.reminder), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ReminderChips(reminder, onChange = ::setReminder, onPick = { pickReminder = true }, repeat = repeat, onRepeat = { repeat = it })
+        }, actions = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = ::add, enabled = text.isNotBlank()) { Text(stringResource(R.string.add_task)) }
             }
-        }
+        })
     }
 }
 

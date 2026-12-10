@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="overdue">#FFB4AB</color>
+    <color name="window_background">#121318</color>
 </resources>

@@ -55,7 +55,7 @@ class FeaturesTest {
     @Before
     fun open() {
         store.updateSettings {
-            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true, seenHints = it.seenHints + "tour" + Hints.ALL, tourStep = null)
+            it.copy(onboarded = true, whatsNew = WhatsNewMode.Never, notesOn = true, tasksOn = true, groceriesOn = true, seenHints = it.seenHints + "tour" + "updates" + Hints.ALL, tourStep = null)
         }
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }

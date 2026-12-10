@@ -20,7 +20,7 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 /** Bump here for every release: MAJOR = breaking change (e.g. backup format), MINOR = features, PATCH = fixes. */
 object appVersion {
     const val major = 1
-    const val minor = 2
+    const val minor = 3
     const val patch = 0
 }
 
@@ -32,7 +32,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.untitledapps.notes"
-        minSdk = 31
+        minSdk = 26
         targetSdk = 37
         // Semantic versioning: MAJOR.MINOR.PATCH (see CHANGELOG.md). versionCode follows it.
         versionCode = appVersion.major * 10_000 + appVersion.minor * 100 + appVersion.patch
@@ -106,6 +106,7 @@ dependencies {
     implementation(libs.materialkolor)
     implementation(libs.work.runtime)
     implementation(libs.emoji.picker)
+    implementation(libs.core.remoteviews)
     // Installs the startup profile below on phones that don't get it from the store.
     implementation(libs.profileinstaller)
     // The startup profile: the code compiled ahead at install (see the baselineprofile module).

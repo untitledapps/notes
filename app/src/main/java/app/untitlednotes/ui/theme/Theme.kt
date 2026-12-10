@@ -26,6 +26,7 @@ import com.materialkolor.material3.dynamicColorScheme
 import com.materialkolor.material3.rememberDynamicColorScheme
 import android.app.WallpaperManager
 import android.content.Context
+import android.os.Build
 import androidx.compose.ui.graphics.lerp
 
 /** True when the app is currently drawn dark (follows the user's theme setting). */
@@ -48,7 +49,7 @@ fun UntitledTheme(settings: AppSettings, content: @Composable () -> Unit) {
         if (settings.colorSource == ColorSource.WallpaperStyled) wallpaperColor(context) else null
     }
     var scheme = when (settings.colorSource) {
-        ColorSource.System -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        ColorSource.System -> systemColorScheme(context, settings, dark)
         ColorSource.Baseline -> if (dark) darkColorScheme() else lightColorScheme()
         ColorSource.WallpaperStyled, ColorSource.Custom -> {
             rememberDynamicColorScheme(
@@ -159,7 +160,7 @@ fun Accent.colorsFor(dark: Boolean): AccentColors? {
  */
 fun appColorScheme(context: Context, settings: AppSettings, dark: Boolean): ColorScheme {
     var scheme = when (settings.colorSource) {
-        ColorSource.System -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        ColorSource.System -> systemColorScheme(context, settings, dark)
         ColorSource.Baseline -> if (dark) darkColorScheme() else lightColorScheme()
         ColorSource.WallpaperStyled, ColorSource.Custom -> dynamicColorScheme(
             seedColor = settings.seedColor(if (settings.colorSource == ColorSource.WallpaperStyled) wallpaperColor(context) else null),
@@ -173,13 +174,31 @@ fun appColorScheme(context: Context, settings: AppSettings, dark: Boolean): Colo
     return scheme
 }
 
+/**
+ * The system's Material You colors. They exist from Android 12: before, the app's own color
+ * (the custom seed) stands in.
+ */
+internal fun systemColorScheme(context: Context, settings: AppSettings, dark: Boolean): ColorScheme =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    } else {
+        dynamicColorScheme(
+            seedColor = settings.seed.swatch(),
+            isDark = dark,
+            isAmoled = false,
+            style = settings.paletteStyle.toKolor(),
+            contrastLevel = settings.contrast.level,
+        )
+    }
+
 /** The color a styled palette grows from: the custom one, or the wallpaper's (custom if unknown). */
 internal fun AppSettings.seedColor(wallpaper: Color?): Color =
     if (colorSource == ColorSource.Custom) seed.swatch() else wallpaper ?: seed.swatch()
 
 /** The wallpaper's main color, as the system extracts it (no permission needed). */
 internal fun wallpaperColor(context: Context): Color? =
-    runCatching {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) null
+    else runCatching {
         WallpaperManager.getInstance(context)
             .getWallpaperColors(WallpaperManager.FLAG_SYSTEM)
             ?.primaryColor?.toArgb()?.let { Color(it) }

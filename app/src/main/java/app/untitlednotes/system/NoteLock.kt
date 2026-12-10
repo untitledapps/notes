@@ -1,6 +1,8 @@
 package app.untitlednotes.system
 
+import android.app.KeyguardManager
 import android.content.Context
+import android.os.Build
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL
@@ -32,13 +34,23 @@ object NoteLock {
 
     /** The phone has a fingerprint, face or screen lock to ask for. */
     fun available(context: Context): Boolean =
-        context.getSystemService(BiometricManager::class.java)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) context.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == true
+        else context.getSystemService(BiometricManager::class.java)
             ?.canAuthenticate(BIOMETRIC_STRONG or DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
 
     fun unlock(context: Context, note: Note, onDone: (Boolean) -> Unit) {
         // No screen lock any more (removed since): nothing to check against, and the note must not stay out of reach.
         if (!available(context)) { unlocked += note.id; onDone(true); return }
         asking = true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            // Android 8-10: the system's screen lock check, through a see-through activity.
+            UnlockActivity.start(context, note.title) { ok ->
+                asking = false
+                if (ok) unlocked += note.id
+                onDone(ok)
+            }
+            return
+        }
         val prompt = BiometricPrompt.Builder(context)
             .setTitle(context.getString(R.string.unlock_note))
             .apply { if (note.title.isNotBlank()) setSubtitle(note.title) }

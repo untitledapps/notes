@@ -1,5 +1,6 @@
 package app.untitlednotes.widget
 
+import app.untitlednotes.data.stepsCount
 import app.untitlednotes.data.isLate
 import app.untitlednotes.data.ReminderFormat
 import android.app.PendingIntent
@@ -11,6 +12,10 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Typeface
 import android.os.Bundle
+import androidx.core.widget.RemoteViewsCompat
+import android.content.res.Resources
+import android.content.res.Configuration
+import android.os.Build
 import android.text.SpannableString
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
@@ -159,7 +164,9 @@ internal object Widgets {
         withContext(Dispatchers.Main) {
             val store = context.app.store
             val sizes = sizes(manager.getAppWidgetOptions(widgetId))
-            val views = if (sizes.size == 1) render(context, type, settings, store, sizes[0])
+            drawing = widgetId
+            // One layout per size exists from Android 12: before, the launcher's own size.
+            val views = if (sizes.size == 1 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) render(context, type, settings, store, sizes[0])
             else RemoteViews(sizes.associateWith { render(context, type, settings, store, it) })
             runCatching { manager.updateAppWidget(widgetId, views) }
         }
@@ -167,7 +174,7 @@ internal object Widgets {
 
     /** The sizes the launcher may show the widget at (portrait and landscape), in dp. */
     private fun sizes(options: Bundle): List<SizeF> {
-        val sizes = BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
+        val sizes = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) null else BundleCompat.getParcelableArrayList(options, AppWidgetManager.OPTION_APPWIDGET_SIZES, SizeF::class.java)
         if (!sizes.isNullOrEmpty()) return sizes.distinct().take(16)
         val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250)
         val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 180)
@@ -305,10 +312,23 @@ private fun Accent.pair(pick: (AccentColors) -> Color) = DayNight(pick(colorsFor
 /** A label at the end of a line, in its pill. */
 private class LabelPill(val text: String, val background: DayNight, val content: DayNight)
 
-private fun RemoteViews.color(view: Int, method: String, colors: DayNight) = setColorInt(view, method, colors.day, colors.night)
+/** The widget being drawn (draw() runs one widget at a time, on the main thread). */
+private var drawing = AppWidgetManager.INVALID_APPWIDGET_ID
 
-private fun RemoteViews.tint(view: Int, method: String, colors: DayNight) =
-    setColorStateList(view, method, ColorStateList.valueOf(colors.day), ColorStateList.valueOf(colors.night))
+/** Before Android 12 a widget can't switch colors with the system theme: the current one's. */
+private val nightNow: Boolean
+    get() = Resources.getSystem().configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+private fun RemoteViews.color(view: Int, method: String, colors: DayNight) =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setColorInt(view, method, colors.day, colors.night)
+    else setInt(view, method, if (nightNow) colors.night else colors.day)
+
+/** A tint list (progress bar, check box): Android 12+ only; before, the view keeps its own colors. */
+private fun RemoteViews.tint(view: Int, method: String, colors: DayNight) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        setColorStateList(view, method, ColorStateList.valueOf(colors.day), ColorStateList.valueOf(colors.night))
+    }
+}
 
 private fun RemoteViews.show(view: Int, visible: Boolean = true) = setViewVisibility(view, if (visible) View.VISIBLE else View.GONE)
 
@@ -380,6 +400,8 @@ private fun taskRow(context: Context, s: Style, store: AppStore, t: TaskItem, de
         detailColor = if (late) s.error else if (t.accent.isNone) s.muted else t.accent.fixed(),
         check = if (t.accent.isNone) s.strong else t.accent.fixed(),
         onCheck = WidgetActions.fillIn(WidgetActions.CHECK_TASK, t.id),
+        // Its steps, "2/5", like in the app: checked there, the widget only counts them.
+        trailing = t.steps.takeIf { it.isNotEmpty() }?.let { t.stepsCount() },
         label = first?.takeIf { showLabels && !narrow }?.let { l ->
             val more = if (labels.size > 1) " +${labels.size - 1}" else ""
             val text = listOf(l.emoji, l.name).filter { it.isNotBlank() }.joinToString(" ") + more
@@ -545,12 +567,13 @@ private fun frame(
             tint(R.id.bar, "setProgressBackgroundTintList", s.track)
         }
     }
-    val items = RemoteViews.RemoteCollectionItems.Builder()
+    // RemoteViewsCompat: the platform's own list on Android 12+, a small service before.
+    val items = RemoteViewsCompat.RemoteCollectionItems.Builder()
         .setHasStableIds(true)
         .setViewTypeCount(2)
         .apply { rows.forEach { (id, row) -> addItem(id, row) } }
         .build()
-    setRemoteAdapter(R.id.list, items)
+    RemoteViewsCompat.setRemoteAdapter(context, this, drawing, R.id.list, items)
     setPendingIntentTemplate(R.id.list, WidgetActions.template(context))
     text(R.id.empty_text, empty, s.sp(14f), s.muted)
     color(R.id.empty_icon, "setColorFilter", s.strong)
@@ -594,11 +617,18 @@ private fun row(
     if (check != null) {
         // A real check box: the system animates it the moment it is tapped, then the
         // broadcast changes the data and the list follows.
-        setCompoundButtonChecked(R.id.check, checked)
-        tint(R.id.check, "setButtonTintList", check)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            setCompoundButtonChecked(R.id.check, checked)
+            tint(R.id.check, "setButtonTintList", check)
+            if (onCheck != null) setOnCheckedChangeResponse(R.id.check, RemoteViews.RemoteResponse.fromFillInIntent(onCheck))
+        } else {
+            // Android 8-11: a picture of the check (layout/widget_list_row), tapped like a button.
+            setImageViewResource(R.id.check, if (checked) R.drawable.widget_check_on else R.drawable.widget_check_off)
+            color(R.id.check, "setColorFilter", check)
+            if (onCheck != null) setOnClickFillInIntent(R.id.check, onCheck)
+        }
         // Named after its line: the system adds whether it is checked.
         setContentDescription(R.id.check, text)
-        if (onCheck != null) setOnCheckedChangeResponse(R.id.check, RemoteViews.RemoteResponse.fromFillInIntent(onCheck))
     }
     if (!detail.isNullOrBlank()) text(R.id.detail, detail, s.sp(12f), detailColor)
     if (trailing != null) text(R.id.trailing, trailing, s.sp(13f), trailingColor)

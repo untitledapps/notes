@@ -104,9 +104,16 @@ fun BigTitle(
     pill: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    Row(modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 16.dp), verticalAlignment = Alignment.Top) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface)
+    // The actions sit beside the title only: the count below gets the full width, so
+    // "1 Item to buy" stays on one line on a small screen or with a large font.
+    Column(modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 16.dp)) {
+        Row(verticalAlignment = Alignment.Top) {
+            Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            CompositionLocalProvider(
+                LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+            ) { Row(content = actions) }
+        }
+        run {
             if (subtitle != null) {
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (progress != null) {
@@ -125,9 +132,6 @@ fun BigTitle(
                 }
             }
         }
-        CompositionLocalProvider(
-            LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-        ) { Row(content = actions) }
     }
 }
 

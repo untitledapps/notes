@@ -2,4 +2,6 @@
 <resources>
     <!-- A late task in the notification (the app uses the theme's error color). -->
     <color name="overdue">#BA1A1A</color>
+    <!-- The window behind the app before it draws, on Android 8-11. -->
+    <color name="window_background">#FAF8FF</color>
 </resources>

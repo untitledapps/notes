@@ -1,13 +1,14 @@
 name: Badges
 
 # Redraws the README's version and downloads badges (tools/badges.py) and keeps them on the
-# `badges` branch: after each release, and once a day for the download count.
+# `badges` branch: after each release, and every 3 hours for the download count (GitHub often
+# starts scheduled runs hours late, so once a day left the count far behind).
 on:
   workflow_run:
     workflows: [Release]
     types: [completed]
   schedule:
-    - cron: '17 4 * * *'
+    - cron: '17 */3 * * *'
   workflow_dispatch:
 
 permissions:

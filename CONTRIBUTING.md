@@ -1,6 +1,8 @@
 # Contributing
 
-Issues and pull requests are welcome. The app's text is in English; keep it short and plain.
+Issues and pull requests are welcome. The app speaks several languages (see [Translations](#translations)),
+but English is its primary language: write issues, pull requests, code comments and new app texts
+in English first, short and plain. The other languages follow from the English text.
 
 ## Building
 

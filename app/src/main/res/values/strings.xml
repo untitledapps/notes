@@ -39,7 +39,7 @@
     <string name="contrast_standard">Standard</string>
     <string name="contrast_medium">Medium</string>
     <string name="contrast_high">High</string>
-    <string name="whats_new_after_updates">After updates</string>
+    <string name="whats_new_after_updates">Always</string>
     <string name="whats_new_never">Never</string>
     <plurals name="tasks_left">
         <item quantity="one">%d Task left</item>
@@ -134,20 +134,20 @@
     <string name="onboarding_later">Both can be changed later in Settings.</string>
     <string name="allow">Allow</string>
     <plurals name="count_notes">
-        <item quantity="one">%d note</item>
-        <item quantity="other">%d notes</item>
+        <item quantity="one">%d Note</item>
+        <item quantity="other">%d Notes</item>
     </plurals>
     <plurals name="count_tasks">
-        <item quantity="one">%d task</item>
-        <item quantity="other">%d tasks</item>
+        <item quantity="one">%d Task</item>
+        <item quantity="other">%d Tasks</item>
     </plurals>
     <plurals name="count_stores">
-        <item quantity="one">%d store</item>
-        <item quantity="other">%d stores</item>
+        <item quantity="one">%d Store</item>
+        <item quantity="other">%d Stores</item>
     </plurals>
     <plurals name="count_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
+        <item quantity="one">%d Item</item>
+        <item quantity="other">%d Items</item>
     </plurals>
     <string name="welcome_title">Welcome</string>
     <!-- Markdown: keep the symbols (#, **, *, ~~, `, - [ ], - [x], -, >) at the same places. -->
@@ -197,8 +197,8 @@
     <string name="bell_on">On</string>
     <string name="bell_off">Off</string>
     <plurals name="tasks_moved_to_trash">
-        <item quantity="one">%d task moved to trash</item>
-        <item quantity="other">%d tasks moved to trash</item>
+        <item quantity="one">%d Task moved to trash</item>
+        <item quantity="other">%d Tasks moved to trash</item>
     </plurals>
     <string name="other_aisle">Other</string>
     <string name="no_items">No items yet</string>
@@ -248,16 +248,16 @@
     <string name="aisle_color">%1$s color</string>
     <string name="rename_aisle">Rename aisle</string>
     <plurals name="items_cleared">
-        <item quantity="one">%d item cleared</item>
-        <item quantity="other">%d items cleared</item>
+        <item quantity="one">%d Item cleared</item>
+        <item quantity="other">%d Items cleared</item>
     </plurals>
     <plurals name="aisles_count">
-        <item quantity="one">%d aisle</item>
-        <item quantity="other">%d aisles</item>
+        <item quantity="one">%d Aisle</item>
+        <item quantity="other">%d Aisles</item>
     </plurals>
     <plurals name="trash_items">
-        <item quantity="one">%d item</item>
-        <item quantity="other">%d items</item>
+        <item quantity="one">%d Item</item>
+        <item quantity="other">%d Items</item>
     </plurals>
     <plurals name="delete_items_title">
         <item quantity="one">Delete %d item?</item>
@@ -268,8 +268,8 @@
         <item quantity="other">%1$d items in the trash are older than %2$s. They will be deleted for good now.</item>
     </plurals>
     <plurals name="days">
-        <item quantity="one">%d day</item>
-        <item quantity="other">%d days</item>
+        <item quantity="one">%d Day</item>
+        <item quantity="other">%d Days</item>
     </plurals>
     <string name="color_default_note">Default note color</string>
     <string name="color_default_task">Default task color</string>
@@ -287,6 +287,7 @@
     <string name="section_general">General</string>
     <string name="section_widgets">Widgets</string>
     <string name="section_data">Data</string>
+    <string name="section_updates">Updates</string>
     <string name="open_on">Open on</string>
     <string name="hide_nav_on_scroll">Hide navigation on scroll</string>
     <string name="haptic_feedback">Haptic feedback</string>
@@ -330,8 +331,12 @@
     <string name="replace">Replace</string>
     <string name="colors">Colors</string>
     <string name="colors_help">Wallpaper: Android\'s colors. Styled: built from your wallpaper. Custom: built from a color you pick. Material: the standard Material 3 colors.</string>
-    <string name="reminders_late">Reminders may be late</string>
-    <string name="allow_notifications">Allow notifications</string>
+    <string name="reminders_late">Late reminders?</string>
+    <string name="battery_fix">Set up</string>
+    <plurals name="settings_to_check">
+        <item quantity="one">%d Setting to check</item>
+        <item quantity="other">%d Settings to check</item>
+    </plurals>
     <string name="style">Style</string>
     <string name="version">Version %1$s</string>
     <string name="made_by">Made with 💜 by Lythed*</string>
@@ -340,6 +345,20 @@
     <string name="whats_new">What\'s new</string>
     <string name="licenses">Licenses</string>
     <string name="report_bug">Report a bug</string>
+    <string name="updates_text">Recommended: Obtainium watches GitHub and installs each new version for you</string>
+    <string name="updates_check">Notify me</string>
+    <string name="updates_check_sub">At each launch, the app asks GitHub if there’s a new update. Nothing more.</string>
+    <string name="update_ask_title">Stay up to date?</string>
+    <string name="update_ask_text">At each launch, the app asks GitHub if there’s a new update. Nothing more.\n\nEven better: Obtainium watches GitHub and installs the updates for you.</string>
+    <string name="update_no_thanks">No thanks</string>
+    <string name="update_found_title">Update %1$s is out</string>
+    <string name="update_found_text">Download it and install it over this one. You won’t lose a thing.\n\nEven better: Obtainium watches GitHub and installs the updates for you.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+    <string name="update_old_title">An update may be out</string>
+    <string name="update_old_text">Your version is over a month old. Turn on “Notify me” so you never miss an update.\n\nEven better: Obtainium watches GitHub and installs the updates for you.</string>
+    <string name="updates_latest">Latest version</string>
+    <string name="updates_obtainium">Automatic updates</string>
     <string name="keep_deleted">Keep deleted items</string>
     <string name="keep_deleted_help">Deleted notes and tasks can be restored until then.</string>
     <string name="widget_named">%1$s widget</string>
@@ -354,16 +373,16 @@
     <string name="duration_year">1 year</string>
     <string name="duration_6_months">6 months</string>
     <plurals name="days_left">
-        <item quantity="one">%d day left</item>
-        <item quantity="other">%d days left</item>
+        <item quantity="one">%d Day left</item>
+        <item quantity="other">%d Days left</item>
     </plurals>
     <plurals name="widget_left">
-        <item quantity="one">%d left</item>
-        <item quantity="other">%d left</item>
+        <item quantity="one">%d Left</item>
+        <item quantity="other">%d Left</item>
     </plurals>
     <plurals name="widget_to_buy">
-        <item quantity="one">%d to buy</item>
-        <item quantity="other">%d to buy</item>
+        <item quantity="one">%d To buy</item>
+        <item quantity="other">%d To buy</item>
     </plurals>
     <string name="widget_module_off">%1$s is turned off in Settings</string>
     <string name="all_done">All done</string>
@@ -435,20 +454,20 @@
     <string name="repeat_on_schedule">On schedule</string>
     <string name="repeat_from_done">After it\'s done</string>
     <plurals name="after_done_days">
-        <item quantity="one">%d day after it\'s done</item>
-        <item quantity="other">%d days after it\'s done</item>
+        <item quantity="one">%d Day after it\'s done</item>
+        <item quantity="other">%d Days after it\'s done</item>
     </plurals>
     <plurals name="after_done_weeks">
-        <item quantity="one">%d week after it\'s done</item>
-        <item quantity="other">%d weeks after it\'s done</item>
+        <item quantity="one">%d Week after it\'s done</item>
+        <item quantity="other">%d Weeks after it\'s done</item>
     </plurals>
     <plurals name="after_done_months">
-        <item quantity="one">%d month after it\'s done</item>
-        <item quantity="other">%d months after it\'s done</item>
+        <item quantity="one">%d Month after it\'s done</item>
+        <item quantity="other">%d Months after it\'s done</item>
     </plurals>
     <plurals name="after_done_years">
-        <item quantity="one">%d year after it\'s done</item>
-        <item quantity="other">%d years after it\'s done</item>
+        <item quantity="one">%d Year after it\'s done</item>
+        <item quantity="other">%d Years after it\'s done</item>
     </plurals>
     <string name="quick_reminder">Reminder %1$s. Tap to drop it</string>
     <string name="quick_reminder_dropped">No reminder (%1$s). Tap to bring it back</string>
@@ -470,14 +489,13 @@
     <string name="manage_labels">Manage labels</string>
     <string name="all_task_settings">All task settings</string>
     <string name="tour_invite_title">Take a quick tour?</string>
-    <string name="tour_invite_body">A minute to see the gestures that save you time. You can replay it from Settings.</string>
+    <string name="tour_invite_body">A minute to see the gestures that save you time.</string>
     <string name="tour_start">Let’s go</string>
     <string name="tour_decline">No thanks</string>
     <string name="tour_next">Next</string>
     <string name="tour_skip">Skip</string>
     <string name="tour_done">Got it</string>
     <string name="tour_step">Tour, step %1$d of %2$d</string>
-    <string name="tour_replay">Replay the tour</string>
     <string name="tour_nav_title">Three spaces, one swipe</string>
     <string name="tour_nav_body">Notes, tasks and groceries. Swipe from one to the other, or tap a tab.</string>
     <string name="tour_note_title">Got an idea?</string>

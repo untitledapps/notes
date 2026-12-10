@@ -3,6 +3,8 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Reminders -->
+    <!-- Only to ask GitHub for the latest version number, if the user turns that on. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Exact reminders: USE_EXACT_ALARM on Android 13+, SCHEDULE_EXACT_ALARM (granted by default) on 12. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -11,6 +13,13 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Locked notes: fingerprint, or the phone's PIN. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Obtainium (or ObtainX) installed: it watches for updates, the app doesn't remind. -->
+    <queries>
+        <package android:name="dev.imranr.obtainium" />
+        <package android:name="dev.imranr.obtainium.fdroid" />
+        <package android:name="dev.bikram.obtainx" />
+    </queries>
 
     <application
         android:name=".UntitledApp"
@@ -34,6 +43,12 @@
         </activity>
 
         <!-- "Share › Untitled Notes": a sheet over the sharing app. -->
+        <!-- Android 8-10: the screen lock check before a locked note opens. -->
+        <activity
+            android:name=".system.UnlockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.UntitledNotes.Share" />
         <activity
             android:name=".ShareActivity"
             android:exported="true"

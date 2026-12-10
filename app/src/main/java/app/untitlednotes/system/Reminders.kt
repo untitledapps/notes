@@ -40,8 +40,8 @@ object Reminders {
             val pi = intent(context, id)
             when {
                 // An alarm clock is never held back (ColorOS delays exact alarms by minutes, screen off).
-                alarmClock && am.canScheduleExactAlarms() -> am.setAlarmClock(AlarmManager.AlarmClockInfo(at, Notifications.openTasks(context)), pi)
-                am.canScheduleExactAlarms() -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+                alarmClock && am.exactAllowed() -> am.setAlarmClock(AlarmManager.AlarmClockInfo(at, Notifications.openTasks(context)), pi)
+                am.exactAllowed() -> am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
                 else -> am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             }
         }
@@ -180,3 +180,7 @@ private val RESCHEDULE_ON = setOf(
     Intent.ACTION_TIME_CHANGED,
     Intent.ACTION_TIMEZONE_CHANGED,
 )
+
+/** Before Android 12, exact alarms need no permission. */
+private fun AlarmManager.exactAllowed(): Boolean =
+    android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S || canScheduleExactAlarms()
