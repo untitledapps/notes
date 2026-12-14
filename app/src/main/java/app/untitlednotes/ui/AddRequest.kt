@@ -12,3 +12,8 @@ import androidx.compose.runtime.setValue
 object AddRequest {
     var tab by mutableStateOf<Int?>(null)
 }
+
+/** A task to show in its card once the Tasks tab is up (another Untitled app opened it). Cleared by TasksScreen. */
+object OpenRequest {
+    var task by mutableStateOf<Long?>(null)
+}

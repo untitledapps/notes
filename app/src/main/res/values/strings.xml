@@ -519,4 +519,47 @@
     <string name="hint_note_lock">A private note? Lock it: it opens with your fingerprint or your code.</string>
     <string name="hint_task_steps">Too big? Break it down into steps.</string>
     <string name="hint_grocery_quantity">Type the quantity with the name: “2 kg apples”, “milk x3”.</string>
+    <string name="permission_data_label">Untitled apps: your notes and tasks</string>
+    <string name="permission_data_description">Lets the other Untitled apps search your notes, tasks and groceries, open them, and add notes and tasks.</string>
+    <!-- Location reminders -->
+    <string name="place">Place</string>
+    <string name="place_search">Search a place</string>
+    <string name="place_here">I’m here</string>
+    <string name="place_locating">Finding you…</string>
+    <string name="place_no_fix">Can’t find where you are. Long-press the map instead.</string>
+    <string name="place_no_map">This phone can’t show the map. Search a place above, or use where you are.</string>
+    <string name="place_no_result">Nothing found. Long-press the map to pin the place.</string>
+    <string name="place_name">Name</string>
+    <string name="place_pinned">Pinned place</string>
+    <string name="place_radius">Radius · %1$d m</string>
+    <string name="place_arrive">When I arrive</string>
+    <string name="place_leave">When I leave</string>
+    <string name="place_every_visit">Every visit</string>
+    <string name="place_every_visit_sub">Otherwise once, then it goes away</string>
+    <string name="place_save">Keep in my places</string>
+    <string name="place_home">Home</string>
+    <string name="place_work">Work</string>
+    <string name="place_other">Other</string>
+    <string name="place_edit">Edit place</string>
+    <string name="place_delete">Delete</string>
+    <string name="place_remove">Remove</string>
+    <string name="place_arriving">Arriving · %1$s</string>
+    <string name="place_leaving">Leaving · %1$s</string>
+    <string name="place_background_title">Location in the background</string>
+    <string name="place_background_text">So your phone can remind you when you arrive or leave, even with the app closed, choose “Allow all the time”. Android watches the places itself: the app doesn’t track you.</string>
+    <string name="place_background_go">Choose</string>
+    <string name="not_now">Not now</string>
+    <string name="place_reminder">Location reminder</string>
+    <string name="store_place">Remind me here</string>
+    <string name="store_place_sub">Shows the list when you arrive, if something’s left to buy</string>
+    <string name="location">Location</string>
+    <string name="show_actions">Show actions</string>
+    <string name="hide_actions">Hide actions</string>
+    <string name="place_delete_title">Delete “%1$s”?</string>
+    <plurals name="place_delete_uses">
+        <item quantity="one">%d reminder uses this place. Remove it too, or keep it ringing here?</item>
+        <item quantity="other">%d reminders use this place. Remove them too, or keep them ringing here?</item>
+    </plurals>
+    <string name="place_delete_reminders">Remove reminders</string>
+    <string name="place_keep_reminders">Keep them</string>
 </resources>

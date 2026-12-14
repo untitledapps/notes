@@ -1,5 +1,17 @@
 package app.untitlednotes.system
 
+import app.untitlednotes.ui.theme.Accent
+
+import app.untitlednotes.data.itemsToBuy
+
+import app.untitlednotes.data.Store
+
+import app.untitlednotes.data.Note
+
+import app.untitlednotes.data.PlaceTrigger
+
+import app.untitlednotes.data.PlaceReminder
+
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -40,6 +52,8 @@ object Notifications {
     const val EXTRA_NOTE = "note"
     /** Opens Groceries on this store (the groceries widget). */
     const val EXTRA_STORE = "store"
+    /** Opens a task's card on the Tasks tab (another Untitled app, see OpenActivity). */
+    const val EXTRA_TASK = "task"
     /** A widget's "+": the tab whose add form opens. */
     const val EXTRA_ADD = "add"
     private const val TAB_TASKS = 1
@@ -125,6 +139,66 @@ object Notifications {
         context.getSystemService(NotificationManager::class.java).notify(reminderId(task.id), n)
         Reminders.showing(context, task.id, true)
     }
+
+    // region Location reminders
+
+    /** "Arriving · Home" or "Leaving · Work": the line that says why it rang. */
+    private fun placeLine(context: Context, place: PlaceReminder) = context.getString(
+        if (place.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, place.name,
+    )
+
+    private fun placeBuilder(context: Context, title: String, text: String, accent: Accent, open: PendingIntent) =
+        Notification.Builder(context, REMINDERS)
+            .setSmallIcon(R.drawable.ic_stat_untitled)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .apply { if (!accent.isNone) setColor(accent.swatch().toArgb()) }
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+
+    fun showPlaceTask(context: Context, task: TaskItem, place: PlaceReminder) {
+        if (!allowed(context)) return
+        val text = listOf(placeLine(context, place), task.detail).filter { it.isNotBlank() }.joinToString("\n")
+        val n = placeBuilder(context, task.text, text, task.accent, openReminder(context, task.id))
+            .addAction(action(context, TaskActionReceiver.DONE, task.id, context.getString(R.string.task_done)))
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(reminderId(task.id), n)
+    }
+
+    fun showPlaceNote(context: Context, note: Note, place: PlaceReminder) {
+        if (!allowed(context)) return
+        // A locked note shows its title only, like everywhere else.
+        val preview = if (note.locked) "" else note.body.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString("\n")
+        val text = listOf(placeLine(context, place), preview).filter { it.isNotBlank() }.joinToString("\n")
+        val open = PendingIntent.getActivity(
+            context, (note.id % 1_000_000).toInt() + 3_000_000,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_NOTE, note.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val title = note.title.ifBlank { note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
+            .ifBlank { context.getString(R.string.untitled) }
+        context.getSystemService(NotificationManager::class.java)
+            .notify(30_000 + (note.id % 1_000_000).toInt(), placeBuilder(context, title, text, note.accent, open).build())
+    }
+
+    fun showPlaceStore(context: Context, store: Store, left: List<String>, place: PlaceReminder) {
+        if (!allowed(context)) return
+        val text = placeLine(context, place) + "\n" + context.resources.itemsToBuy(left.size) + " · " + left.take(6).joinToString(", ")
+        val open = PendingIntent.getActivity(
+            context, (store.id % 1_000_000).toInt() + 4_000_000,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(EXTRA_STORE, store.id),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        context.getSystemService(NotificationManager::class.java)
+            .notify(40_000 + (store.id % 1_000_000).toInt(), placeBuilder(context, store.name, text, store.accent, open).build())
+    }
+    // endregion
 
     fun cancelReminder(context: Context, taskId: Long) {
         Reminders.showing(context, taskId, false)

@@ -1,5 +1,17 @@
 package app.untitlednotes.ui.tasks
 
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.material.icons.outlined.WrongLocation
+
+import androidx.compose.material.icons.outlined.Place
+
+import app.untitlednotes.ui.places.PlacePicker
+
+import app.untitlednotes.data.PlaceTrigger
+
+import app.untitlednotes.data.PlaceReminder
+
 import androidx.compose.foundation.gestures.animateScrollBy
 import app.untitlednotes.ui.tourTarget
 import app.untitlednotes.ui.Tour
@@ -240,6 +252,9 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import app.untitlednotes.ui.AddRequest
+import app.untitlednotes.ui.OpenRequest
+import app.untitlednotes.ui.theme.LocalIsDark
+import app.untitlednotes.ui.theme.colorsFor
 import app.untitlednotes.ui.components.LocalPageVisible
 
 private val TaskShape = RoundedCornerShape(20.dp)
@@ -300,23 +315,40 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
     ) {
         // The tour's sample task, while the tour runs: brought into view for its swipe.
         val tourSample = vm.settings.tourDemo?.takeIf { Tour.step != null }
-        LaunchedEffect(tourSample, active.size) {
-            if (active.none { it.id == tourSample }) return@LaunchedEffect
+        // Scrolls a task to do into view, wherever its label put it.
+        suspend fun bringIntoView(id: Long) {
+            if (active.none { it.id == id }) return
             // Its place in the list: title, quick add, then each label's header and tasks.
             val groups = groupByFirstTag(active, vm.allTags, untaggedLast = vm.settings.unlabeledTasksLast) { it.tags }
             var index = 2
             for ((tag, tasks) in groups) {
                 if (tag != null || groups.size > 1) index++
-                val j = tasks.indexOfFirst { it.id == tourSample }
+                val j = tasks.indexOfFirst { it.id == id }
                 if (j >= 0) { index += j; break }
                 index += tasks.size
             }
-            if (list.layoutInfo.visibleItemsInfo.none { it.key == tourSample }) list.animateScrollToItem(index)
+            if (list.layoutInfo.visibleItemsInfo.none { it.key == id }) list.animateScrollToItem(index)
             // Right on screen: the item, wherever its label put it.
-            list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == tourSample }?.let { item ->
+            list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.let { item ->
                 val room = list.layoutInfo.viewportEndOffset - item.size
                 if (item.offset < 0 || item.offset > room * 2 / 3) list.animateScrollBy((item.offset - room / 3).toFloat())
             }
+        }
+        LaunchedEffect(tourSample, active.size) {
+            tourSample?.let { bringIntoView(it) }
+        }
+        // Another Untitled app opened a task: its card, out of its row.
+        val dark = LocalIsDark.current
+        val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        LaunchedEffect(OpenRequest.task) {
+            val id = OpenRequest.task ?: return@LaunchedEffect
+            val task = vm.tasks.firstOrNull { it.id == id }
+            if (task != null) {
+                delay(300) // the tab settles first
+                bringIntoView(id)
+                peek?.open("task-$id", task.accent.colorsFor(dark)?.container ?: cardColor, 20.dp) { TaskPeek(vm, id) }
+            }
+            OpenRequest.task = null
         }
         LazyColumn(
             Modifier.fillMaxSize(),
@@ -596,7 +628,7 @@ private fun TaskRow(
                     // Its other labels (the first one is the group header).
                     LabelPills(vm.labelsOf(task.tags).drop(1), Modifier.padding(top = 4.dp))
                     val stepsDone = task.steps.count { it.done }
-                    if (task.reminder != null || task.steps.isNotEmpty()) {
+                    if (task.reminder != null || task.steps.isNotEmpty() || task.place != null) {
                         Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (task.steps.isNotEmpty()) {
                                 val progress = stringResource(R.string.steps_done, stepsDone, task.steps.size)
@@ -625,6 +657,21 @@ private fun TaskRow(
                                 task.repeat?.let { r ->
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.Rounded.Repeat, stringResource(R.string.repeats, repeatLabel(r)), Modifier.size(14.dp), tint = c.strong)
+                                }
+                            }
+                            // Its place: arriving or leaving, the name of the place.
+                            task.place?.let { p ->
+                                if (task.reminder != null || task.steps.isNotEmpty()) Spacer(Modifier.width(10.dp))
+                                Icon(if (p.trigger == PlaceTrigger.Arrive) Icons.Outlined.Place else Icons.Outlined.WrongLocation, null, Modifier.size(14.dp), tint = c.strong)
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name),
+                                    style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+                                )
+                                if (p.everyVisit) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Icon(Icons.Rounded.Repeat, stringResource(R.string.place_every_visit), Modifier.size(14.dp), tint = c.strong)
                                 }
                             }
                         }
@@ -698,6 +745,13 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
             vm.updateTask(id) { it.withReminder(at) }
         }
     }
+    var pickPlace by remember { mutableStateOf(false) }
+    if (pickPlace) {
+        PlacePicker(vm, task.place, onDismiss = { pickPlace = false }) { p ->
+            pickPlace = false
+            vm.updateTask(id) { it.copy(place = p) }
+        }
+    }
 
     Surface(color = c.container, contentColor = c.onContainer) {
         PanelColumn(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), 12.dp, content = {
@@ -736,6 +790,8 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                     onPick = { pickReminder = true },
                     repeat = task.repeat,
                     onRepeat = { r -> vm.updateTask(id) { it.copy(repeat = r) } },
+                    place = task.place,
+                    onPlace = { pickPlace = true },
                     colors = FilterChipDefaults.filterChipColors(
                         labelColor = c.onContainer, iconColor = c.onContainer,
                         selectedContainerColor = c.strong, selectedLabelColor = c.container, selectedLeadingIconColor = c.container,
@@ -839,6 +895,8 @@ private fun ReminderChips(
     onPick: () -> Unit,
     repeat: Repeat?,
     onRepeat: (Repeat?) -> Unit,
+    place: PlaceReminder?,
+    onPlace: () -> Unit,
     colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
 ) {
     var editRepeat by remember { mutableStateOf(false) }
@@ -866,6 +924,14 @@ private fun ReminderChips(
             onClick = onPick,
             label = { Text(if (custom && reminder != null) reminder.format(reminderFormat) else stringResource(R.string.pick)) },
             leadingIcon = { Icon(Icons.Outlined.Event, null, Modifier.size(18.dp)) },
+            colors = colors,
+        )
+        // A place, with or without a time.
+        FilterChip(
+            selected = place != null,
+            onClick = onPlace,
+            label = { Text(place?.name ?: stringResource(R.string.place), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Outlined.Place, null, Modifier.size(18.dp)) },
             colors = colors,
         )
         if (reminder != null) {
@@ -1010,6 +1076,11 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
     if (pickReminder) {
         ReminderPicker(reminder, onDismiss = { pickReminder = false }) { setReminder(it); pickReminder = false }
     }
+    var place by remember { mutableStateOf<PlaceReminder?>(null) }
+    var pickPlace by remember { mutableStateOf(false) }
+    if (pickPlace) {
+        PlacePicker(store, place, onDismiss = { pickPlace = false }) { place = it; pickPlace = false }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val preview = accent.colors()
@@ -1017,7 +1088,7 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
     fun add() {
         if (text.isBlank()) return
         haptic(HapticFeedbackType.Confirm)
-        store.addTask(text, detail, accent, reminder, tags, repeat)
+        store.addTask(text, detail, accent, reminder, tags, repeat, place)
         onClose()
     }
     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -1039,7 +1110,7 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
             Text(stringResource(R.string.labels), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LabelPicker(store, tags, { tags = it })
             Text(stringResource(R.string.reminder), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ReminderChips(reminder, onChange = ::setReminder, onPick = { pickReminder = true }, repeat = repeat, onRepeat = { repeat = it })
+            ReminderChips(reminder, onChange = ::setReminder, onPick = { pickReminder = true }, repeat = repeat, onRepeat = { repeat = it }, place = place, onPlace = { pickPlace = true })
         }, actions = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onClose) { Text(stringResource(R.string.cancel)) }

@@ -20,7 +20,7 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 /** Bump here for every release: MAJOR = breaking change (e.g. backup format), MINOR = features, PATCH = fixes. */
 object appVersion {
     const val major = 1
-    const val minor = 3
+    const val minor = 4
     const val patch = 0
 }
 
@@ -38,6 +38,8 @@ android {
         versionCode = appVersion.major * 10_000 + appVersion.minor * 100 + appVersion.patch
         versionName = "${appVersion.major}.${appVersion.minor}.${appVersion.patch}"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Other Untitled apps signed with the same key read the data with it (see NotesContract).
+        manifestPlaceholders["dataPermission"] = "io.github.untitledapps.permission.ACCESS_DATA"
     }
 
     signingConfigs {
@@ -49,17 +51,25 @@ android {
         }
     }
 
+    // The map's native code, compressed in the APK: a much smaller download, unpacked on install.
+    packaging { jniLibs.useLegacyPackaging = true }
+
     buildTypes {
         // Its own app next to the release one: the interface tests can install and run it on a
         // phone or emulator that has the real app, without touching that app's data.
         debug {
             applicationIdSuffix = ".debug"
+            // Signed with the debug key: its own permission, shared with the other apps' debug builds.
+            manifestPlaceholders["dataPermission"] = "io.github.untitledapps.permission.ACCESS_DATA_DEBUG"
         }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
+            // The map's engine is native code, ~10 MB per processor type. Phones are all ARM: the
+            // x86 copies only serve emulators, and stay in debug builds.
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
 
@@ -107,11 +117,15 @@ dependencies {
     implementation(libs.work.runtime)
     implementation(libs.emoji.picker)
     implementation(libs.core.remoteviews)
+    // The map of location reminders (vector, drawn in the app's colors).
+    implementation(libs.maplibre)
     // Installs the startup profile below on phones that don't get it from the store.
     implementation(libs.profileinstaller)
     // The startup profile: the code compiled ahead at install (see the baselineprofile module).
     baselineProfile(project(":baselineprofile"))
     testImplementation(libs.junit)
+    // The real org.json: Android's is only a stub in unit tests.
+    testImplementation(libs.orgjson)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)

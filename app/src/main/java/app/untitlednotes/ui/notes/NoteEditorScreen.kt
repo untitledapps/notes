@@ -1,5 +1,23 @@
 package app.untitlednotes.ui.notes
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.ui.text.style.TextOverflow
+
+import androidx.compose.material3.AssistChip
+
+import androidx.compose.material.icons.outlined.Place
+
+import app.untitlednotes.ui.places.PlacePicker
+
+import app.untitlednotes.data.PlaceTrigger
+
 import app.untitlednotes.ui.components.FirstHint
 import app.untitlednotes.ui.components.Hints
 import androidx.compose.foundation.layout.width
@@ -126,6 +144,13 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
     var body by remember { mutableStateOf(TextFieldValue(note.body)) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var showColors by remember { mutableStateOf(false) }
+    var pickPlace by remember { mutableStateOf(false) }
+    if (pickPlace) {
+        PlacePicker(vm, note.place, onDismiss = { pickPlace = false }) { p ->
+            pickPlace = false
+            vm.setNotePlace(noteId, p)
+        }
+    }
     val showToolbar = vm.settings.noteToolbar
     val blast = LocalBlast.current
 
@@ -176,15 +201,9 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
     }
 
     PredictiveBackPage(onBack) { pageModifier ->
-      Box(pageModifier.sharedContainer(sharedKey, NoteCardShape)) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = scheme.surface,
-            topBar = {
-                TopAppBar(
-                    title = {},
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
-                    actions = {
+      // Narrow screens: the unfolded actions get a line of their own, under the bar.
+      val wide = LocalConfiguration.current.screenWidthDp >= 400
+      val extras: @Composable () -> Unit = {
                         IconToggleButton(
                             checked = note.favorite,
                             onCheckedChange = {
@@ -224,7 +243,39 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                             )
                         }
                         }
+                        IconButton(onClick = { haptic(HapticFeedbackType.ContextClick); pickPlace = true }) {
+                            Icon(Icons.Outlined.Place, stringResource(R.string.place_reminder), tint = if (note.place != null) md.accent else scheme.onSurfaceVariant)
+                        }
                         AccentDot(accent) { showColors = true }
+      }
+      Box(pageModifier.sharedContainer(sharedKey, NoteCardShape)) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = scheme.surface,
+            topBar = {
+              Column {
+                TopAppBar(
+                    title = {},
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) } },
+                    actions = {
+                      // Folded by default: the arrow shows the rest; the trash always stays. The choice is kept.
+                      val open = vm.settings.noteActions
+                      if (wide) AnimatedVisibility(open, enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End), exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End)) {
+                          Row(verticalAlignment = Alignment.CenterVertically) { extras() }
+                      }
+                        IconButton(onClick = {
+                            haptic(HapticFeedbackType.ContextClick)
+                            vm.updateSettings { st -> st.copy(noteActions = !open) }
+                        }) {
+                            // Wide: the actions come in from the left. Narrow: they drop down below.
+                            val turn by animateFloatAsState(if (wide) (if (open) 180f else 0f) else (if (open) 90f else -90f), label = "fold")
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                stringResource(if (open) R.string.hide_actions else R.string.show_actions),
+                                Modifier.graphicsLayer { rotationZ = turn },
+                                tint = scheme.onSurfaceVariant,
+                            )
+                        }
                         ConfirmDeleteIconButton(requireConfirm = false, onConfirm = {
                             val removed = vm.deleteNote(noteId)
                             onBack()
@@ -233,6 +284,10 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = scheme.surface, scrolledContainerColor = scheme.surface),
                 )
+                if (!wide) AnimatedVisibility(vm.settings.noteActions, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) { extras() }
+                }
+              }
             },
         ) { padding ->
             CompositionLocalProvider(LocalTextSelectionColors provides selection) {
@@ -263,6 +318,29 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                             inner()
                         },
                     )
+                    // Folded actions still show what is on: favorite, lock (a tap unfolds them), place.
+                    val folded = !vm.settings.noteActions
+                    if (folded && (note.favorite || note.locked)) Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val unfold = { vm.updateSettings { st -> st.copy(noteActions = true) } }
+                        if (note.favorite) AssistChip(
+                            onClick = unfold,
+                            label = { Text(stringResource(R.string.favorite)) },
+                            leadingIcon = { Icon(Icons.Rounded.Star, null, Modifier.size(18.dp), tint = md.accent) },
+                        )
+                        if (note.locked) AssistChip(
+                            onClick = unfold,
+                            label = { Text(stringResource(R.string.note_locked)) },
+                            leadingIcon = { Icon(Icons.Rounded.Lock, null, Modifier.size(18.dp), tint = md.accent) },
+                        )
+                    }
+                    note.place?.let { p ->
+                        AssistChip(
+                            onClick = { pickPlace = true },
+                            label = { Text(stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                            leadingIcon = { Icon(Icons.Outlined.Place, null, Modifier.size(18.dp), tint = md.accent) },
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     LabelPicker(vm, note.tags, { t -> vm.updateNote(noteId) { it.copy(tags = t) } }, Modifier.padding(bottom = 12.dp))
                     BasicTextField(
                         value = body,

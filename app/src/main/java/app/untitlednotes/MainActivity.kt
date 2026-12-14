@@ -2,6 +2,7 @@ package app.untitlednotes
 
 import app.untitlednotes.system.NoteLock
 import app.untitlednotes.ui.AddRequest
+import app.untitlednotes.ui.OpenRequest
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -69,6 +70,7 @@ class MainActivity : ComponentActivity() {
         intent.getIntExtra(Notifications.EXTRA_TAB, -1).takeIf { it >= 0 }?.let { requestedTab = it }
         intent.getLongExtra(Notifications.EXTRA_NOTE, -1).takeIf { it >= 0 }?.let { requestedNote = it }
         intent.getLongExtra(Notifications.EXTRA_STORE, -1).takeIf { it >= 0 }?.let { requestedStore = it }
+        intent.getLongExtra(Notifications.EXTRA_TASK, -1).takeIf { it >= 0 }?.let { requestedTab = 1; OpenRequest.task = it }
         intent.getIntExtra(Notifications.EXTRA_ADD, -1).takeIf { it >= 0 }?.let { AddRequest.tab = it }
         intent.getLongExtra(Notifications.EXTRA_SEEN, -1).takeIf { it >= 0 }?.let { Reminders.showing(this, it, false) }
     }
@@ -77,6 +79,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Notifications.EXTRA_TAB)
         intent.removeExtra(Notifications.EXTRA_NOTE)
         intent.removeExtra(Notifications.EXTRA_STORE)
+        intent.removeExtra(Notifications.EXTRA_TASK)
         intent.removeExtra(Notifications.EXTRA_ADD)
         intent.removeExtra(Notifications.EXTRA_SEEN)
     }

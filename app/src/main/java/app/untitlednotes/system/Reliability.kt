@@ -37,6 +37,13 @@ object Reliability {
 
     /** Direct "allow" dialog when possible, otherwise the battery settings list. */
     @SuppressLint("BatteryLife")
+    /** The app's page in the system settings (permissions: location "Allow all the time"). */
+    fun openAppSettings(context: Context) {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
     fun openBattery(context: Context) {
         val direct = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
         runCatching { context.startActivity(direct) }

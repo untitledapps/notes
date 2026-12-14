@@ -1,5 +1,8 @@
 package app.untitlednotes.ui.groceries
 
+import app.untitlednotes.data.PlaceTrigger
+import androidx.compose.material.icons.outlined.WrongLocation
+import androidx.compose.material.icons.outlined.Place
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
@@ -812,6 +815,14 @@ private fun StoreTab(store: Store, done: Int, total: Int, selected: Boolean, onC
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            store.place?.let { p ->
+                Icon(
+                    if (p.trigger == PlaceTrigger.Arrive) Icons.Outlined.Place else Icons.Outlined.WrongLocation,
+                    stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name),
+                    Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
             Text(store.name, style = MaterialTheme.typography.labelLarge)
             AnimatedVisibility(
                 complete,
