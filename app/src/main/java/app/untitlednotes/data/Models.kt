@@ -33,6 +33,8 @@ data class Note(
     val updatedAt: Long = createdAt,
     /** Shows its title only until unlocked with the fingerprint or the phone's PIN (see NoteLock). */
     val locked: Boolean = false,
+    /** Shows the note when arriving at (or leaving) a place. */
+    val place: PlaceReminder? = null,
 ) {
     val isBlank: Boolean get() = title.isBlank() && body.isBlank()
 }
@@ -55,6 +57,8 @@ data class TaskItem(
     val repeat: Repeat? = null,
     /** A small checklist inside the task. Checking them all doesn't complete it. */
     val steps: List<Step> = emptyList(),
+    /** Rings when arriving at (or leaving) a place, with or without a time [reminder]. */
+    val place: PlaceReminder? = null,
 )
 
 /** A step of a task. Ids are only unique within their task. */
@@ -89,6 +93,8 @@ data class Store(
     val aislesEnabled: Boolean = false,
     /** Ordered as walked through the shop. */
     val aisles: List<Aisle> = emptyList(),
+    /** Where the shop is: arriving there shows the list (when something is left to buy). */
+    val place: PlaceReminder? = null,
 ) {
     val usesAisles: Boolean get() = aislesEnabled && aisles.isNotEmpty()
 }
@@ -202,6 +208,8 @@ data class AppSettings(
     val notePreviewLines: Int = 9,
     val defaultNoteAccent: Accent = Accent.None,
     val noteToolbar: Boolean = true,
+    /** The note editor's actions (favorite, formatting, lock, place, color) shown, else folded behind an arrow. */
+    val noteActions: Boolean = false,
     // Tasks
     /** Tasks without a label under the label groups (true) or above them. */
     val unlabeledTasksLast: Boolean = true,
@@ -233,7 +241,7 @@ data class AppSettings(
     val tourStep: Int? = null,
     /** The sample task the tour made for its swipe, removed when the tour ends. */
     val tourDemo: Long? = null,
-    /** Ask GitHub at each launch whether a newer version is out (the only use of the internet). */
+    /** Ask GitHub at each launch whether a newer version is out. */
     val checkUpdates: Boolean = false,
     /** "A newer version may be out" waits until then ("Later"). */
     val updateReminderAt: Long? = null,

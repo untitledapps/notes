@@ -1,5 +1,7 @@
 package app.untitlednotes.ui
 
+import app.untitlednotes.app
+
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -118,7 +120,8 @@ fun Onboarding(store: AppStore) {
         }
         Spacer(Modifier.height(36.dp))
         Button(
-            onClick = { store.updateSettings { it.copy(onboarded = true) } },
+            // A new install has nothing new to show: "What's new" waits for the next version.
+            onClick = { store.updateSettings { it.copy(onboarded = true, lastSeenVersion = context.app.versionName) } },
             modifier = Modifier.fillMaxWidth().height(56.dp).enterStagger(5),
         ) { Text(if (notifications && battery) stringResource(R.string.get_started) else stringResource(R.string.continue_anyway), style = MaterialTheme.typography.titleMedium) }
         Text(

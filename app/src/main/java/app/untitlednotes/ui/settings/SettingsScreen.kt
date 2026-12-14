@@ -146,6 +146,7 @@ import app.untitlednotes.data.ContrastChoice
 import app.untitlednotes.data.NoteSort
 import app.untitlednotes.data.PaletteChoice
 import app.untitlednotes.data.ThemeMode
+import app.untitlednotes.system.Geofences
 import app.untitlednotes.system.Reliability
 import app.untitlednotes.ui.components.AccentDot
 import app.untitlednotes.ui.components.AccentPicker
@@ -201,6 +202,9 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
     // Reliability status, refreshed when coming back from system settings.
     var batteryOk by remember { mutableStateOf(Reliability.batteryUnrestricted(context)) }
     var notificationsOk by remember { mutableStateOf(Reliability.notificationsAllowed(context)) }
+    // Only matters once a location reminder exists.
+    var locationOk by remember { mutableStateOf(true) }
+    val placesUsed = vm.watchedPlaces().isNotEmpty()
     // Widgets on the home screen, refreshed when coming back (one may have been added).
     var widgets by remember { mutableStateOf(emptyList<PlacedWidget>()) }
     val widgetScope = rememberCoroutineScope()
@@ -208,6 +212,7 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
         widgetScope.launch { widgets = placedWidgets(context, vm) }
         batteryOk = Reliability.batteryUnrestricted(context)
         notificationsOk = Reliability.notificationsAllowed(context)
+        locationOk = Geofences.canWatchInBackground(context)
         onPauseOrDispose { }
     }
 
@@ -295,11 +300,13 @@ fun SettingsScreen(vm: AppViewModel, onBack: () -> Unit, onStores: () -> Unit, o
     }
     SettingsPage(stringResource(R.string.tab_settings), onBack, state = list) { with(sections) {
         // Reminders may be late or missing: a card says so at the top. Nothing when all is fine.
-        if (!notificationsOk || !batteryOk) item(key = "reliability") {
+        val locationShownOk = locationOk || !placesUsed
+        if (!notificationsOk || !batteryOk || !locationShownOk) item(key = "reliability") {
             ReliabilityCard(
-                notificationsOk, batteryOk,
+                notificationsOk, batteryOk, locationShownOk,
                 onNotifications = { Reliability.openNotificationSettings(context) },
                 onBattery = { Reliability.openBattery(context) },
+                onLocation = { Reliability.openAppSettings(context) },
                 modifier = Modifier.animateItem(),
             )
         }
@@ -493,12 +500,14 @@ private fun SwatchChip(scheme: ColorScheme, label: String, selected: Boolean, on
 private fun ReliabilityCard(
     notificationsOk: Boolean,
     batteryOk: Boolean,
+    locationOk: Boolean,
     onNotifications: () -> Unit,
     onBattery: () -> Unit,
+    onLocation: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
-    val toCheck = listOf(notificationsOk, batteryOk).count { !it }
+    val toCheck = listOf(notificationsOk, batteryOk, locationOk).count { !it }
     // Neutral like the sections below it: only the bell says something is wrong. One line per
     // setting to fix, each with its own button; a line goes away once its setting is right.
     Surface(
@@ -522,6 +531,8 @@ private fun ReliabilityCard(
             }
             if (!notificationsOk) FixRow(stringResource(R.string.notifications), stringResource(R.string.allow), onNotifications)
             if (!batteryOk) FixRow(stringResource(R.string.battery), stringResource(R.string.battery_fix), onBattery)
+            // Location reminders need "Allow all the time".
+            if (!locationOk) FixRow(stringResource(R.string.location), stringResource(R.string.allow), onLocation)
         }
     }
 }

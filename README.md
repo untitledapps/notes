@@ -34,6 +34,7 @@ An Android app for the small lists of everyday life. Everything stays on your ph
 </table>
 </div>
 
+- **Reminders by place**: when you arrive somewhere or leave, for a task, a note or a store, once or at every visit. Pick the place on a map in your colors, or keep it in your places (home, work…).
 - **Widgets that match your home screen**: tasks, a grocery list or a note, each with its own theme, tint, opacity and text size.
 - **Your data stays yours**: a trash, a daily backup to a folder you pick, and export or import as
   one file.
@@ -51,10 +52,13 @@ Untitled Notes leaves things out, on purpose:
 
 <h2 align="center">🔒 Privacy</h2>
 
-- **Internet only for updates, and only if you say yes**: at each launch, the app asks GitHub if there’s a new update. Nothing more.
+- **Internet only when you need it**: for updates, if you say yes (at each launch, the app asks GitHub if there’s a new update), and for the map and place search while you pick a place for a reminder. Nothing more.
+- **Your location stays on the phone**: Android itself watches the places of your reminders. The app never sends where you are, only what you type in the place search.
 - **No cloud backup**: Android's cloud backup and phone-to-phone transfer are turned off.
 - **Notifications, alarms and run at startup** are only used for your reminders, and for the task
   list if you pin it to the notifications.
+- **Other apps can't read your lists**: only other Untitled apps, signed with the same key, can
+  search them, open them and add notes or tasks.
 - **Battery optimization** stays on unless you turn it off for the app, so reminders still ring on
   phones that stop apps in the background.
 
@@ -70,7 +74,9 @@ Untitled Notes leaves things out, on purpose:
 | Run at startup | Set reminders again after the phone restarts. |
 | Ignore battery optimizations | Only if you allow it. Keeps reminders on time on phones that stop apps in the background. |
 | Fingerprint or screen lock | Unlock the notes you locked. |
-| Internet | Only if you turn on Settings › Updates › “Notify me”: at each launch, the app asks GitHub if there’s a new update. |
+| Location, also in the background | Only if you set a reminder by place: Android tells the app when you arrive or leave, even when it's closed. |
+| Internet | Updates, only if you turn on Settings › Updates › “Notify me”: at each launch, the app asks GitHub if there’s a new update. The map ([OpenFreeMap](https://openfreemap.org)) and place search ([Photon](https://photon.komoot.io)), only while you pick a place. |
+| Untitled apps: your notes and tasks | Declared by the app, not asked: only other Untitled apps signed with the same key get it. |
 | Wake lock, Foreground Service, Network state | Added by Android's workManager library, which runs the daily backup. Network state only tells whether a connection exists. |
 
 </details>

@@ -1,5 +1,7 @@
 package app.untitlednotes.ui.notes
 
+import androidx.compose.material.icons.outlined.Place
+
 import app.untitlednotes.ui.tourTarget
 import app.untitlednotes.ui.Tour
 import androidx.compose.material.icons.rounded.LockOpen
@@ -263,6 +265,9 @@ private fun NoteCard(note: Note, previewLines: Int, vm: AppViewModel, onClick: (
                 }
                 if (note.favorite) {
                     Icon(Icons.Rounded.Star, stringResource(R.string.favorite), tint = c.strong, modifier = Modifier.size(16.dp))
+                }
+                if (note.place != null) {
+                    Icon(Icons.Outlined.Place, stringResource(R.string.place_reminder), tint = c.strong, modifier = Modifier.padding(start = 4.dp).size(16.dp))
                 }
                 if (note.locked) {
                     Icon(

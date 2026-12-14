@@ -1,5 +1,13 @@
 package app.untitlednotes.ui.groceries
 
+import androidx.compose.material.icons.outlined.WrongLocation
+import androidx.compose.material.icons.outlined.Place
+import app.untitlednotes.ui.settings.NavRow
+
+import app.untitlednotes.ui.places.PlacePicker
+
+import app.untitlednotes.data.PlaceTrigger
+
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.background
@@ -105,7 +113,18 @@ fun StoresScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit) {
                     Box(Modifier.size(14.dp).clip(CircleShape).background(store.accent.swatch()))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                        Text(store.name, style = MaterialTheme.typography.bodyLarge)
+                        // Its reminder by place: a pin by the name, as on notes and tasks.
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(store.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f, fill = false))
+                            store.place?.let { p ->
+                                Spacer(Modifier.width(6.dp))
+                                Icon(
+                                    if (p.trigger == PlaceTrigger.Arrive) Icons.Outlined.Place else Icons.Outlined.WrongLocation,
+                                    stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name),
+                                    Modifier.size(16.dp), tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        }
                         Text(
                             if (!store.usesAisles) stringResource(R.string.simple_list) else pluralStringResource(R.plurals.aisles_count, store.aisles.size, store.aisles.size),
                             style = MaterialTheme.typography.bodyMedium,
@@ -143,6 +162,13 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
     var newAisle by remember { mutableStateOf("") }
     var renaming by remember { mutableStateOf<Aisle?>(null) }
     var coloring by remember { mutableStateOf<Long?>(null) }
+    var pickPlace by remember { mutableStateOf(false) }
+    if (pickPlace) {
+        PlacePicker(vm, store.place, onDismiss = { pickPlace = false }, everyVisitByDefault = true) { p ->
+            pickPlace = false
+            vm.updateStore(storeId) { it.copy(place = p) }
+        }
+    }
 
     SettingsPage(store.name.ifBlank { stringResource(R.string.store) }, onBack, state = list) {
         item(key = "name") {
@@ -157,6 +183,16 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
         item(key = "color-h") { SectionHeader(stringResource(R.string.color)) }
         item(key = "color") {
             AccentPicker(store.accent, { a -> vm.updateStore(storeId) { it.copy(accent = a) } }, Modifier.padding(horizontal = 4.dp))
+        }
+        item(key = "place-h") { SectionHeader(stringResource(R.string.place)) }
+        item(key = "place") {
+            Surface(shape = segmentShape(0, 1), color = MaterialTheme.colorScheme.surfaceContainer) {
+                NavRow(
+                    store.place?.let { stringResource(if (it.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, it.name) }
+                        ?: stringResource(R.string.store_place),
+                    stringResource(R.string.store_place_sub),
+                ) { pickPlace = true }
+            }
         }
         item(key = "aisles-h") { SectionHeader(stringResource(R.string.aisles)) }
         item(key = "aisles-switch") {

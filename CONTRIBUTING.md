@@ -32,6 +32,49 @@ UNTITLED_KEY_ALIAS=untitled
 UNTITLED_KEY_PASSWORD=…
 ```
 
+## Other Untitled apps
+
+Other Untitled apps signed with the same key can search the notes, tasks and groceries, open
+them, add a note, a task or a grocery item, check them off, read counts and places, and follow
+the app's colors. Everything they need
+is in [`NotesContract.kt`](app/src/main/java/io/github/untitledapps/contract/NotesContract.kt):
+copy that file as-is into the other app.
+
+- **Access**: the signature permission `io.github.untitledapps.permission.ACCESS_DATA`
+  (`…ACCESS_DATA_DEBUG` for debug builds, which are signed with the debug key). Both apps declare
+  it with `protectionLevel="signature"`, so the install order doesn't matter; the other app also
+  asks for it (`<uses-permission>`) and lists the package in `<queries>`.
+- **Data**: a content provider at `content://io.github.untitledapps.notes.data`
+  (`….notes.debug.data` for debug builds).
+
+| URI | What |
+| --- | --- |
+| `search?q=…&limit=20&types=note,task,grocery` | Query: items matching, case and accents ignored, best first. |
+| `recent?limit=5&types=…` | Query: latest notes, tasks to do, groceries to buy (limit per type). |
+| `notes` | Insert `text` (and optional `title`): a new note. Returns `notes/<id>`. |
+| `tasks` | Insert `text`: a new task, read like the quick field (a date in it sets a reminder). Returns `tasks/<id>`. |
+| `tasks/<id>` | Update `done` = 1 or 0 (no value toggles). |
+| `groceries` | Insert `text` (optional `store_id`, `quantity`): a grocery item. Returns `groceries/<id>`. |
+| `groceries/<id>` | Update `done` = 1 or 0: in the cart or not. |
+| `stores` | Query: the stores, with their color, items left and place. |
+| `summary` | Query: one row, late tasks, today's, tasks left, groceries left, notes. |
+| `info` | Query: one row, contract version, app version, sections turned on. |
+| `theme` | Query: one row, theme mode, color source, seed color, palette style, contrast, pure black. |
+
+Rows have `_id`, `item_id`, `type`, `title`, `snippet`, `updated_at`, `done`, `list_name`,
+`locked`, then `color`, `favorite`, `reminder_at`, `repeats`, `steps_done`, `steps_total` and the
+place (`place_name`, `place_trigger`, `place_lat`, `place_lon`, `place_radius`,
+`place_every_visit`, `place_here`). Locked notes give their title only. Sections turned off in
+the app are left out. A ContentObserver on the root URI (with descendants) hears every change,
+once it is saved, and each way in or out of a place. `NotesContract.openIntent(type, id)` opens
+a note in the editor, a task's card, or a grocery's store; `newIntent(type)` opens the app's own
+"new" screen. Untitled Notes rings place reminders itself: other apps only show them.
+
+**Versions.** The apps update on their own, so either may be older. `NotesContract.VERSION` goes
+up with each addition; read the installed one with `installedVersion()` (0: not reachable). Only
+additions, never a rename, a removal or a new meaning; clients read columns by name and skip
+values they don't know.
+
 ## Pull requests
 
 Before opening one, run:

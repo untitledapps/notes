@@ -19,6 +19,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.untitlednotes.ui.theme.Accent
 import app.untitlednotes.ui.Tour
@@ -233,5 +234,29 @@ class FeaturesTest {
         compose.waitUntilAtLeastOneExists(hasText("Got an idea?"), 5_000)
         compose.onNode(hasText("Skip") and hasClickAction()).performClick()
         compose.waitUntil(5_000) { Tour.step == null }
+    }
+
+    @Test
+    fun deletingAPlaceInUseKeepsOrRemovesItsReminders() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val vm = ApplicationProvider.getApplicationContext<UntitledApp>().store
+            fun withPlace(): Long {
+                val id = vm.savePlace(app.untitlednotes.data.SavedPlace(0, "Gym", 48.85, 2.35))
+                vm.addTask("Gym bag", "", app.untitlednotes.ui.theme.Accent.None, null, place = vm.places.first { it.id == id }.let { app.untitlednotes.data.PlaceReminder(it.name, it.lat, it.lon, placeId = it.id) })
+                return id
+            }
+            try {
+                var id = withPlace()
+                assertEquals(1, vm.placeUses(id))
+                vm.deletePlace(id)
+                assertEquals("Gym", vm.tasks.last().place?.name)
+                vm.tasks.removeAll { it.text == "Gym bag" }
+                id = withPlace()
+                vm.deletePlace(id, removeReminders = true)
+                assertEquals(null, vm.tasks.last().place)
+            } finally {
+                vm.tasks.removeAll { it.text == "Gym bag" }
+            }
+        }
     }
 }

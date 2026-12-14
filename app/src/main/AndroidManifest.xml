@@ -6,6 +6,10 @@
     <!-- Only to ask GitHub for the latest version number, if the user turns that on. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Location reminders only, asked when the first one is set: Android watches the places. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Exact reminders: USE_EXACT_ALARM on Android 13+, SCHEDULE_EXACT_ALARM (granted by default) on 12. -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
@@ -13,6 +17,14 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Locked notes: fingerprint, or the phone's PIN. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
+    <!-- Other Untitled apps, signed with the same key: search, open and add notes and tasks
+         (see NotesContract). Declared by each of them, so the install order doesn't matter. -->
+    <permission
+        android:name="${dataPermission}"
+        android:description="@string/permission_data_description"
+        android:label="@string/permission_data_label"
+        android:protectionLevel="signature" />
 
     <!-- Obtainium (or ObtainX) installed: it watches for updates, the app doesn't remind. -->
     <queries>
@@ -73,7 +85,24 @@
             </intent-filter>
         </activity>
 
+        <!-- For the other Untitled apps only (signature permission): the data, and opening an item. -->
+        <provider
+            android:name=".integration.DataProvider"
+            android:authorities="${applicationId}.data"
+            android:exported="true"
+            android:readPermission="${dataPermission}"
+            android:writePermission="${dataPermission}" />
+        <activity
+            android:name=".integration.OpenActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:permission="${dataPermission}"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <receiver android:name=".system.ReminderReceiver" android:exported="false" />
+        <receiver android:name=".system.PlaceReceiver" android:exported="false" />
         <receiver android:name=".widget.WidgetActions" android:exported="false" />
         <receiver android:name=".system.TaskActionReceiver" android:exported="false" />
         <receiver android:name=".system.BootReceiver" android:exported="true">

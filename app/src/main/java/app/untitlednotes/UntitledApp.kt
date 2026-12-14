@@ -6,11 +6,13 @@ import androidx.compose.runtime.snapshots.Snapshot
 import app.untitlednotes.widget.WidgetType
 import app.untitlednotes.widget.Widgets
 import app.untitlednotes.data.AppStore
+import app.untitlednotes.system.Geofences
 import app.untitlednotes.system.Notifications
 import app.untitlednotes.system.Reminders
 import app.untitlednotes.system.Shortcuts
 import app.untitlednotes.system.Sounds
 import app.untitlednotes.system.AutoBackup
+import app.untitlednotes.integration.DataProvider
 import kotlinx.coroutines.launch
 
 class UntitledApp : Application() {
@@ -21,6 +23,7 @@ class UntitledApp : Application() {
             s.onGroceriesChanged = { syncGroceries() }
             s.onNotesChanged = { syncNotes() }
             s.onLookChanged = { runCatching { Widgets.updateAll(this) } }
+            s.onDataChanged = { kind -> DataProvider.notifyChanged(this, kind) }
             s.scope.launch { syncTasks(); syncGroceries(); syncNotes() }
             AutoBackup.schedule(this, s.settings.autoBackupFolder != null)
         }
@@ -59,15 +62,23 @@ class UntitledApp : Application() {
         Reminders.sync(this, if (store.settings.tasksOn) store.tasks.toList() else emptyList(), store.settings.preciseReminders)
         Notifications.updateOngoing(this, store)
         runCatching { Widgets.update(this, WidgetType.Tasks) }
+        syncPlaces()
     }
 
     suspend fun syncNotes() {
         Shortcuts.update(this, store.settings) // also runs when a module is turned on or off
         runCatching { Widgets.update(this, WidgetType.Note) }
+        syncPlaces()
     }
 
     suspend fun syncGroceries() {
         runCatching { Widgets.update(this, WidgetType.Groceries) }
+        syncPlaces()
+    }
+
+    /** Location reminders follow the tasks, notes and stores ([force] after a reboot or an update). */
+    fun syncPlaces(force: Boolean = false) {
+        Geofences.sync(this, store.watchedPlaces(), force)
     }
 
     /**

@@ -4,6 +4,23 @@ Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 MAJOR changes break compatibility (e.g. the backup format), MINOR adds features, PATCH fixes bugs.
 The version is set in `app/build.gradle.kts` (`appVersion`).
 
+## 1.4.0
+- Reminders by place
+  - Tasks, notes and stores can remind you when you arrive at a place or when you leave it. Once, or at every visit.
+  - Pick the place on the map, search an address, or use where you are. Keep your usual places to reuse them in a tap.
+  - The map and the search use the internet only while you pick a place. Your location never leaves the phone.
+  - To ring with the app closed, it needs location access "All the time". Settings › Reliability helps you turn it on.
+  - A pin shows which tasks and stores have a place.
+  - Deleting a saved place that's still in use asks if its reminders go too.
+- Notes
+  - The note's buttons fold behind an arrow, the trash stays. Folded, a favorite or locked note says so under its title.
+- Untitled Launcher
+  - Ready for Untitled Launcher: search your notes, tasks and groceries from your home screen, add to them, tick them off. Only apps signed with the same key get in.
+- Fixes
+  - The welcome note is kept after a restart.
+  - "What's new" no longer shows up on a fresh install.
+- The app is bigger (about 11 MB): that's the map.
+
 ## 1.3.0
 - Everywhere
   - Runs on Android 8 and up, not just Android 12. Below 12, colors come from the app's own palette.

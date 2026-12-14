@@ -167,6 +167,8 @@ class BootReceiver : BroadcastReceiver() {
             // After an app update the widgets redraw with the new version.
             try {
                 app.syncTasks(); app.syncGroceries(); app.syncNotes()
+                // Proximity alerts are gone too after a reboot or an update.
+                if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) app.syncPlaces(force = true)
                 // The update or the restart took the reminders that were showing: put them back.
                 Reminders.restore(context, app.store.tasks.toList())
             } finally { pending.finish() }

@@ -53,6 +53,7 @@ data class Backup(
     val trashedNotes: List<TrashedNote> = emptyList(),
     val trashedTasks: List<TrashedTask> = emptyList(),
     val labels: List<Label> = emptyList(),
+    val places: List<SavedPlace> = emptyList(),
 )
 
 /** Largest backup file read for import: far above any real backup, small enough not to run out of memory. */
@@ -96,6 +97,8 @@ fun Backup.sanitized(): Backup {
         notes = cleanNotes, tasks = cleanTasks, stores = cleanStores, groceries = cleanGroceries,
         trashedNotes = cleanTrashedNotes, trashedTasks = cleanTrashedTasks,
         labels = labels.distinctBy { it.key }.map { it.copy(accent = it.accent.safe()) },
+        places = places.distinctBy { it.id }.filter { it.lat in -90.0..90.0 && it.lon in -180.0..180.0 }
+            .map { it.copy(radius = it.radius.coerceIn(PlaceReminder.MIN_RADIUS, PlaceReminder.MAX_RADIUS)) },
     )
 }
 
@@ -117,6 +120,8 @@ class AppStore(private val context: Context) {
     var onNotesChanged: (suspend () -> Unit)? = null
     /** The app's colors or theme changed (the widgets use them). */
     var onLookChanged: (suspend () -> Unit)? = null
+    /** A list ([KIND_NOTE]…) or the settings ([KIND_SETTINGS]) was just saved: other apps reading the data refresh. */
+    var onDataChanged: ((kind: String) -> Unit)? = null
 
     // region Settings
     var settings by mutableStateOf(AppSettings())
@@ -143,6 +148,9 @@ class AppStore(private val context: Context) {
     /** Labels with their color and emoji (items refer to them by name). */
     val labels = mutableStateListOf<Label>()
 
+    /** Places kept for location reminders (Home, Work…). */
+    val places = mutableStateListOf<SavedPlace>()
+
     // region Persistence
     private suspend fun load() {
         settings = context.settingsStore.data.first()[SETTINGS]
@@ -155,7 +163,8 @@ class AppStore(private val context: Context) {
         val t = dao.all(TASK).decode(TaskItem.serializer())
         val s = dao.all(STORE).decode(Store.serializer())
         val g = dao.all(GROCERY).decode(GroceryItem.serializer())
-        if (n.isEmpty() && t.isEmpty() && s.isEmpty() && g.isEmpty() && !settings.onboarded) {
+        val seeded = n.isEmpty() && t.isEmpty() && s.isEmpty() && g.isEmpty() && !settings.onboarded
+        if (seeded) {
             seed()
         } else {
             notes.addAll(n); tasks.addAll(t); groceries.addAll(g)
@@ -163,13 +172,15 @@ class AppStore(private val context: Context) {
             trashedTasks.addAll(dao.all(TRASH_TASK).decode(TrashedTask.serializer()))
             purgeTrash()
             labels.addAll(dao.all(LABEL).decode(Label.serializer()))
+            places.addAll(dao.all(PLACE).decode(SavedPlace.serializer()))
             registerMissingLabels()
             // Early builds seeded two sample stores (ids 100 and 101): drop them unless they hold items.
             stores.addAll(s.filterNot { st -> st.id in setOf(100L, 101L) && g.none { it.storeId == st.id } })
         }
         ids.set(maxOf(1000, maxId()))
-        // What is on disk now: nothing to write until it changes.
-        persisted.forEach { it.markWritten() }
+        // What is on disk now: nothing to write until it changes. The welcome note isn't on disk
+        // yet: written at once (else it was gone at the next launch, unless edited).
+        if (seeded) persisted.forEach { it.save() } else persisted.forEach { it.markWritten() }
         writtenSettings = settings
     }
 
@@ -182,6 +193,7 @@ class AppStore(private val context: Context) {
         groceries.asSequence().map { it.id },
         trashedNotes.asSequence().map { it.note.id },
         trashedTasks.asSequence().map { it.task.id },
+        places.asSequence().map { it.id },
     ).flatten().maxOrNull() ?: 0
 
     private fun <T> List<ItemRow>.decode(serializer: KSerializer<T>): List<T> =
@@ -225,6 +237,7 @@ class AppStore(private val context: Context) {
         fun watch() = scope.launch {
             snapshotFlow { list.toList() }.drop(1).debounce(350).collect { items ->
                 save(items)
+                onDataChanged?.invoke(kind)
                 val then = after ?: return@collect
                 refresh?.cancel()
                 refresh = scope.launch { delay(settle); then() }
@@ -242,6 +255,7 @@ class AppStore(private val context: Context) {
         Persisted(TRASH_TASK, trashedTasks, TrashedTask.serializer()),
         // Labels order the tasks (notification, widget) and color the notes widget.
         Persisted(LABEL, labels, Label.serializer()) { onTasksChanged?.invoke(); onNotesChanged?.invoke() },
+        Persisted(PLACE, places, SavedPlace.serializer()),
     )
 
     private var writtenSettings: AppSettings? = null
@@ -260,6 +274,9 @@ class AppStore(private val context: Context) {
             fun look(s: AppSettings) = listOf(s.colorSource, s.seed, s.paletteStyle, s.contrast, s.pureBlack)
             var lookBefore = look(settings)
             var shown = settings.shownPart()
+            // What other apps read from the settings: sections on, theme and colors.
+            fun shared(s: AppSettings) = listOf(s.notesOn, s.tasksOn, s.groceriesOn, s.themeMode) + look(s)
+            var sharedBefore = shared(settings)
             snapshotFlow { settings }.drop(1).debounce(200).collect { s ->
                 writeSettings(s)
                 // Notification options live in settings; the app's own bookkeeping (hints seen,
@@ -274,6 +291,10 @@ class AppStore(private val context: Context) {
                     modules = now
                     onNotesChanged?.invoke()
                     onGroceriesChanged?.invoke()
+                }
+                if (shared(s) != sharedBefore) {
+                    sharedBefore = shared(s)
+                    onDataChanged?.invoke(KIND_SETTINGS)
                 }
                 if (look(s) != lookBefore) {
                     lookBefore = look(s)
@@ -306,6 +327,7 @@ class AppStore(private val context: Context) {
         Backup(
             settings = settings, notes = notes.toList(), tasks = tasks.toList(), stores = stores.toList(), groceries = groceries.toList(),
             trashedNotes = trashedNotes.toList(), trashedTasks = trashedTasks.toList(), labels = labels.toList(),
+            places = places.toList(),
         ),
     )
 
@@ -319,6 +341,7 @@ class AppStore(private val context: Context) {
         trashedNotes.clear(); trashedNotes.addAll(b.trashedNotes)
         trashedTasks.clear(); trashedTasks.addAll(b.trashedTasks)
         labels.clear(); labels.addAll(b.labels)
+        places.clear(); places.addAll(b.places)
         registerMissingLabels()
         // The backup folder belongs to this phone (a permission Android gave here), not to the file.
         settings = b.settings.copy(onboarded = true, autoBackupFolder = settings.autoBackupFolder, lastBackupAt = settings.lastBackupAt)
@@ -354,6 +377,12 @@ class AppStore(private val context: Context) {
     fun updateNote(id: Long, transform: (Note) -> Note) {
         val i = notes.indexOfFirst { it.id == id }
         if (i >= 0) notes[i] = transform(notes[i]).copy(updatedAt = System.currentTimeMillis())
+    }
+
+    /** A note's location reminder: not an edit, its place in the list stays. */
+    fun setNotePlace(id: Long, place: PlaceReminder?) {
+        val i = notes.indexOfFirst { it.id == id }
+        if (i >= 0) notes[i] = notes[i].copy(place = place)
     }
 
     /** Moves a note to the trash (blank notes are simply dropped, or when [toTrash] is false). */
@@ -400,10 +429,10 @@ class AppStore(private val context: Context) {
         else addTask(typed, "", settings.defaultTaskAccent, null)
     }
 
-    fun addTask(text: String, detail: String, accent: Accent, reminder: LocalDateTime?, tags: List<String> = emptyList(), repeat: Repeat? = null) {
+    fun addTask(text: String, detail: String, accent: Accent, reminder: LocalDateTime?, tags: List<String> = emptyList(), repeat: Repeat? = null, place: PlaceReminder? = null) {
         // On top of its group: right where it was just typed.
         val order = (tasks.minOfOrNull { it.order } ?: 0) - 1
-        tasks.add(TaskItem(nextId(), text.trim(), detail.trim(), accent, reminder = reminder, order = order, tags = tags, repeat = repeat?.takeIf { reminder != null }))
+        tasks.add(TaskItem(nextId(), text.trim(), detail.trim(), accent, reminder = reminder, order = order, tags = tags, repeat = repeat?.takeIf { reminder != null }, place = place))
     }
 
     /**
@@ -670,6 +699,44 @@ class AppStore(private val context: Context) {
     }
     // endregion
 
+    // region Places
+    fun savePlace(place: SavedPlace): Long {
+        val id = if (place.id == 0L) nextId() else place.id
+        val saved = place.copy(id = id, name = place.name.trim())
+        val i = places.indexOfFirst { it.id == id }
+        if (i >= 0) places[i] = saved else places += saved
+        // Reminders picked from this place follow it.
+        fun PlaceReminder?.follow() = this?.takeIf { it.placeId == id }?.following(saved) ?: this
+        tasks.forEachIndexed { j, t -> t.place.follow().let { if (it != t.place) tasks[j] = t.copy(place = it) } }
+        notes.forEachIndexed { j, n -> n.place.follow().let { if (it != n.place) notes[j] = n.copy(place = it) } }
+        stores.forEachIndexed { j, st -> st.place.follow().let { if (it != st.place) stores[j] = st.copy(place = it) } }
+        return id
+    }
+
+    /** How many notes, tasks and stores have a reminder picked from this saved place. */
+    fun placeUses(id: Long): Int =
+        notes.count { it.place?.placeId == id } + tasks.count { it.place?.placeId == id } + stores.count { it.place?.placeId == id }
+
+    /**
+     * With [removeReminders], the reminders picked from it go too. Otherwise they keep their own
+     * copy of the point: they still ring, only the link goes.
+     */
+    fun deletePlace(id: Long, removeReminders: Boolean = false) {
+        places.removeAll { it.id == id }
+        fun PlaceReminder?.unlink(): PlaceReminder? = when {
+            this?.placeId != id -> this
+            removeReminders -> null
+            else -> copy(placeId = null)
+        }
+        tasks.forEachIndexed { j, t -> t.place.unlink().let { if (it != t.place) tasks[j] = t.copy(place = it) } }
+        notes.forEachIndexed { j, n -> n.place.unlink().let { if (it != n.place) notes[j] = n.copy(place = it) } }
+        stores.forEachIndexed { j, st -> st.place.unlink().let { if (it != st.place) stores[j] = st.copy(place = it) } }
+    }
+
+    /** Every place a reminder watches now. */
+    fun watchedPlaces(): List<WatchedPlace> = watchedPlaces(settings, notes.toList(), tasks.toList(), stores.toList())
+    // endregion
+
     companion object {
         /** Stops of the trash duration slider, in days. */
         val TRASH_CHOICES = listOf(1, 3, 7, 14, 30, 60, 90, 180, 365)
@@ -678,8 +745,14 @@ class AppStore(private val context: Context) {
         private const val TASK = "task"
         private const val STORE = "store"
         private const val GROCERY = "grocery"
+        const val KIND_NOTE = NOTE
+        const val KIND_TASK = TASK
+        const val KIND_STORE = STORE
+        const val KIND_GROCERY = GROCERY
+        const val KIND_SETTINGS = "settings"
         private const val TRASH_NOTE = "trash_note"
         private const val TRASH_TASK = "trash_task"
         private const val LABEL = "label"
+        private const val PLACE = "place"
     }
 }
