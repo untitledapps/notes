@@ -1,6 +1,29 @@
 package app.untitlednotes.ui.components
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.coroutines.cancellation.CancellationException
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.animation.core.tween
+import androidx.activity.compose.PredictiveBackHandler
+import app.untitlednotes.R
+
+import androidx.compose.ui.res.stringResource
+
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.onClick
+
+import androidx.compose.ui.semantics.semantics
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -12,6 +35,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -71,9 +97,11 @@ class PeekState(private val scope: CoroutineScope) {
     internal val sources = HashMap<Any, LayoutCoordinates>()
     private fun boundsOf(key: Any?): Rect? = sources[key]?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
     val progress = Animatable(0f)
-    val isOpen: Boolean get() = content != null
+    /** How far a back gesture pulls the card back, 0 to 1. */
+    internal val pull = Animatable(0f)
 
     fun open(key: Any, color: Color, corner: Dp, content: @Composable () -> Unit) {
+        sources.values.removeAll { !it.isAttached } // items gone from the lists since
         this.key = key
         this.color = color
         this.corner = corner
@@ -81,6 +109,7 @@ class PeekState(private val scope: CoroutineScope) {
         this.gone = false
         this.content = content
         scope.launch {
+            pull.snapTo(0f)
             progress.snapTo(0f)
             progress.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 340f))
         }
@@ -90,12 +119,16 @@ class PeekState(private val scope: CoroutineScope) {
         if (content == null) return
         gone = deleted
         boundsOf(key)?.let { origin = it }
+        letGo()
         scope.launch {
             progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = if (deleted) 600f else 420f))
             content = null
             key = null
         }
     }
+
+    /** The finger is up: what the gesture pulled comes back. */
+    internal fun letGo() { scope.launch { pull.animateTo(0f, tween(200)) } }
 }
 
 val LocalPeek = staticCompositionLocalOf<PeekState?> { null }
@@ -104,6 +137,25 @@ val LocalPeek = staticCompositionLocalOf<PeekState?> { null }
 fun rememberPeekState(): PeekState {
     val scope = rememberCoroutineScope()
     return remember { PeekState(scope) }
+}
+
+/**
+ * The card open when the screen turns comes back: [reopen] opens it again from its key. For the
+ * keys that are [mine] only, each screen knowing its own. What the card saves is tied to the code
+ * that made its content: make it in the same place when it's first opened and here.
+ */
+@Composable
+fun ReopenPeek(mine: (String) -> Boolean, reopen: (PeekState, String) -> Unit) {
+    val peek = LocalPeek.current ?: return
+    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(peek) {
+        val key = open
+        if (key != null && peek.key == null) {
+            withFrameNanos { } // the screen is laid out: the card knows where it comes from
+            reopen(peek, key)
+        }
+        snapshotFlow { peek.key }.collect { k -> open = (k as? String)?.takeIf(mine) }
+    }
 }
 
 /** Marks a list item that can be peeked: remembers where it is and hides it while it's lifted out. */
@@ -131,23 +183,39 @@ fun rememberPeekOpener(): (key: Any, color: Color, corner: Dp, content: @Composa
 @Composable
 fun PeekHost(state: PeekState) {
     val content = state.content ?: return
-    BackHandler { state.close() }
+    // Back by gesture: the card shrinks a little under the finger, then returns to its item.
+    PredictiveBackHandler { events ->
+        try {
+            events.collect { state.pull.snapTo(it.progress) }
+        } catch (e: CancellationException) {
+            state.letGo()
+            throw e
+        }
+        state.close()
+    }
     val density = LocalDensity.current
     val top = WindowInsets.statusBars.getTop(density)
     val bottom = maxOf(WindowInsets.navigationBars.getBottom(density), WindowInsets.ime.getBottom(density))
+    // On a turned screen, the navigation buttons and the camera are on the sides.
+    val sides = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+    val left = sides.getLeft(density, LocalLayoutDirection.current)
+    val right = sides.getRight(density, LocalLayoutDirection.current)
     val margin = with(density) { 16.dp.toPx() }
     val endCorner = with(density) { 32.dp.toPx() }
     val startCorner = with(density) { state.corner.toPx() }
     var cardRect by remember { mutableStateOf(Rect.Zero) }
+    val closeLabel = stringResource(R.string.close)
 
     Box(Modifier.fillMaxSize()) {
         // Scrim: tap outside to close.
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = state.progress.value.coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = state.progress.value.coerceIn(0f, 1f) * (1f - 0.35f * state.pull.value) }
                 .background(Color.Black.copy(alpha = 0.42f))
-                .pointerInput(Unit) { detectTapGestures { state.close() } },
+                .pointerInput(Unit) { detectTapGestures { state.close() } }
+                // A screen reader closes it from here too.
+                .semantics { contentDescription = closeLabel; onClick { state.close(); true } },
         )
         Layout(
             content = {
@@ -159,6 +227,14 @@ fun PeekHost(state: PeekState) {
             },
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val pull = state.pull.value
+                    if (pull <= 0f || size.minDimension <= 0f) return@graphicsLayer
+                    val c = cardRect.center
+                    transformOrigin = TransformOrigin(c.x / size.width, c.y / size.height)
+                    scaleX = 1f - 0.12f * pull
+                    scaleY = scaleX
+                }
                 .drawWithContent {
                     val p = state.progress.value
                     val r = cardRect
@@ -175,13 +251,13 @@ fun PeekHost(state: PeekState) {
                     }
                 },
         ) { measurables, constraints ->
-            val width = constraints.maxWidth - 2 * margin.toInt()
+            val width = (constraints.maxWidth - left - right - 2 * margin.toInt()).coerceAtLeast(0)
             val maxH = (constraints.maxHeight - top - bottom - 2 * margin).toInt().coerceAtLeast(0)
             val placeable = measurables.first().measure(Constraints(minWidth = width, maxWidth = width, maxHeight = maxH))
             // On whole pixels, like the content placed in it: no sliver of background on an edge.
             val target = Rect(
                 Offset(
-                    margin.toInt().toFloat(),
+                    left + margin.toInt().toFloat(),
                     // At most to the bottom edge, at least below the status bar (wins on a tiny window).
                     state.origin.top.coerceAtMost(constraints.maxHeight - bottom - margin - placeable.height).coerceAtLeast(top + margin).roundToInt().toFloat(),
                 ),

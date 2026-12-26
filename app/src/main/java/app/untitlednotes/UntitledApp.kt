@@ -1,5 +1,13 @@
 package app.untitlednotes
 
+import io.github.untitledapps.kit.sound.Sounds as KitSounds
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.snapshots.Snapshot
@@ -13,6 +21,7 @@ import app.untitlednotes.system.Shortcuts
 import app.untitlednotes.system.Sounds
 import app.untitlednotes.system.AutoBackup
 import app.untitlednotes.integration.DataProvider
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 class UntitledApp : Application() {
@@ -24,7 +33,8 @@ class UntitledApp : Application() {
             s.onNotesChanged = { syncNotes() }
             s.onLookChanged = { runCatching { Widgets.updateAll(this) } }
             s.onDataChanged = { kind -> DataProvider.notifyChanged(this, kind) }
-            s.scope.launch { syncTasks(); syncGroceries(); syncNotes() }
+            // Posted, not immediate: run in place it would read [store] again before this lazy has a value.
+            s.scope.launch(Dispatchers.Main) { syncTasks(); syncGroceries(); syncNotes() }
             AutoBackup.schedule(this, s.settings.autoBackupFolder != null)
         }
     }
@@ -53,8 +63,8 @@ class UntitledApp : Application() {
     override fun onCreate() {
         super.onCreate()
         Notifications.createChannels(this)
-        Sounds.init(this)
-        Sounds.enabled = { store.settings.sounds }
+        KitSounds.init(this, Sounds.Effect.entries)
+        KitSounds.enabled = { store.settings.sounds }
     }
 
     /** Alarms, the ongoing notification and the tasks widget follow the task list. */
@@ -87,7 +97,7 @@ class UntitledApp : Application() {
      */
     suspend fun commit() {
         Snapshot.sendApplyNotifications()
-        store.flush()
+        runCatching { store.pendingSave()() } // a full disk: tried again with the next change
         syncTasks()
         syncGroceries()
         syncNotes()

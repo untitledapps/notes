@@ -1,8 +1,16 @@
 package app.untitlednotes.ui.groceries
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.untitledapps.kit.components.ColorSheet
+import androidx.compose.ui.semantics.contentDescription
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.material3.rememberModalBottomSheetState
+
 import androidx.compose.material.icons.outlined.WrongLocation
 import androidx.compose.material.icons.outlined.Place
-import app.untitlednotes.ui.settings.NavRow
+import io.github.untitledapps.kit.settings.NavRow
 
 import app.untitlednotes.ui.places.PlacePicker
 
@@ -52,18 +60,18 @@ import androidx.compose.ui.unit.dp
 import app.untitlednotes.R
 import app.untitlednotes.data.AppViewModel
 import app.untitlednotes.data.Aisle
-import app.untitlednotes.ui.components.AccentPicker
-import app.untitlednotes.ui.components.AccentDot
+import io.github.untitledapps.kit.components.AccentPicker
+import io.github.untitledapps.kit.components.AccentDot
 import androidx.compose.material3.ModalBottomSheet
-import app.untitlednotes.ui.components.ConfirmDeleteButton
-import app.untitlednotes.ui.components.SectionHeader
+import io.github.untitledapps.kit.components.ConfirmDeleteButton
+import io.github.untitledapps.kit.components.SectionHeader
 import app.untitlednotes.ui.components.dragHandle
 import app.untitlednotes.ui.components.rememberReorderState
 import app.untitlednotes.ui.components.reorderable
-import app.untitlednotes.ui.components.segmentShape
-import app.untitlednotes.ui.settings.SettingsPage
-import app.untitlednotes.ui.settings.SwitchRow
-import app.untitlednotes.ui.theme.swatch
+import io.github.untitledapps.kit.components.segmentShape
+import io.github.untitledapps.kit.settings.SettingsPage
+import io.github.untitledapps.kit.settings.SwitchRow
+import io.github.untitledapps.kit.theme.swatch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.DisposableEffect
 
@@ -72,7 +80,7 @@ import androidx.compose.runtime.DisposableEffect
 fun StoresScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit) {
     val list = rememberLazyListState()
     val reorder = rememberReorderState(list, canMove = { it is Long }, onMove = vm::moveStore)
-    var creating by remember { mutableStateOf(false) }
+    var creating by rememberSaveable { mutableStateOf(false) }
 
     // The hint shows on the first visit only.
     val hinted = remember { "stores" !in vm.settings.seenHints }
@@ -139,8 +147,9 @@ fun StoresScreen(vm: AppViewModel, onBack: () -> Unit, onOpen: (Long) -> Unit) {
 
     // Made, it opens right away on its settings: aisles are the next thing to set.
     if (creating) {
-        ModalBottomSheet(onDismissRequest = { creating = false }) {
-            NewStoreForm(vm, Modifier.imePadding()) { id ->
+        // Opened whole: half open (keyboard closed, small screen) would hide "Create".
+        ModalBottomSheet(onDismissRequest = { creating = false }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+            NewStoreForm(vm, Modifier.imePadding().padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) { id ->
                 creating = false
                 onOpen(id)
             }
@@ -159,10 +168,10 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
         onMove = { a, b -> vm.moveAisle(storeId, a, b) },
     )
     var name by remember(storeId) { mutableStateOf(store.name) }
-    var newAisle by remember { mutableStateOf("") }
-    var renaming by remember { mutableStateOf<Aisle?>(null) }
-    var coloring by remember { mutableStateOf<Long?>(null) }
-    var pickPlace by remember { mutableStateOf(false) }
+    var newAisle by rememberSaveable { mutableStateOf("") }
+    var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
+    var coloring by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pickPlace by rememberSaveable { mutableStateOf(false) }
     if (pickPlace) {
         PlacePicker(vm, store.place, onDismiss = { pickPlace = false }, everyVisitByDefault = true) { p ->
             pickPlace = false
@@ -190,7 +199,7 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
                 NavRow(
                     store.place?.let { stringResource(if (it.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, it.name) }
                         ?: stringResource(R.string.store_place),
-                    stringResource(R.string.store_place_sub),
+                    help = stringResource(R.string.store_place_sub),
                 ) { pickPlace = true }
             }
         }
@@ -199,8 +208,8 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
             Surface(shape = segmentShape(0, 1), color = MaterialTheme.colorScheme.surfaceContainer) {
                 SwitchRow(
                     stringResource(R.string.sort_by_aisle),
-                    stringResource(R.string.sort_by_aisle_desc),
                     checked = store.aislesEnabled,
+                    help = stringResource(R.string.sort_by_aisle_desc),
                 ) { v -> vm.updateStore(storeId) { it.copy(aislesEnabled = v) } }
             }
         }
@@ -220,7 +229,7 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
                         Text(
                             aisle.name,
                             style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f).clickable { renaming = aisle }.padding(vertical = 16.dp),
+                            modifier = Modifier.weight(1f).clickable { renaming = aisle.id }.padding(vertical = 16.dp),
                         )
                         IconButton(onClick = { vm.deleteAisle(storeId, aisle.id) }) {
                             Icon(Icons.Rounded.Close, stringResource(R.string.delete_aisle), tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -250,15 +259,11 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
 
     coloring?.let { aisleId ->
         val aisle = store.aisles.firstOrNull { it.id == aisleId }
-        if (aisle == null) coloring = null else ModalBottomSheet(onDismissRequest = { coloring = null }) {
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text(stringResource(R.string.aisle_color, aisle.name), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
-                AccentPicker(aisle.accent, { vm.setAisleAccent(storeId, aisleId, it) })
-            }
-        }
+        if (aisle == null) coloring = null
+        else ColorSheet(stringResource(R.string.aisle_color, aisle.name), aisle.accent, onDismiss = { coloring = null }) { vm.setAisleAccent(storeId, aisleId, it) }
     }
 
-    renaming?.let { aisle ->
+    store.aisles.firstOrNull { it.id == renaming }?.let { aisle ->
         NameDialog(stringResource(R.string.rename_aisle), aisle.name, onDismiss = { renaming = null }) {
             vm.renameAisle(storeId, aisle.id, it)
             renaming = null
@@ -268,7 +273,7 @@ fun StoreEditorScreen(vm: AppViewModel, storeId: Long, onBack: () -> Unit) {
 
 @Composable
 internal fun NameDialog(title: String, initial: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var text by remember { mutableStateOf(initial) }
+    var text by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },

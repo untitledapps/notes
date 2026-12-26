@@ -14,7 +14,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.untitlednotes.data.WhatsNewMode
 import app.untitlednotes.ui.components.Hints
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 import io.github.untitledapps.contract.NotesContract
 import org.junit.After
 import org.junit.Before

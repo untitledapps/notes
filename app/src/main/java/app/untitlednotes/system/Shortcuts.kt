@@ -33,14 +33,17 @@ object Shortcuts {
                 .setShortLabel(context.getString(label))
                 .setIcon(Icon.createWithResource(context, icon))
                 .setIntent(
-                    Intent(Intent.ACTION_VIEW, "$PREFIX$tab".toUri(), context, MainActivity::class.java)
+                    Intent(Intent.ACTION_VIEW, "$PREFIX$tab".toUri(), context, MainActivity::class.java).signed(context)
                         .putExtra(Notifications.EXTRA_TAB, tab)
                         .putExtra(Notifications.EXTRA_ADD, tab),
                 )
                 .setRank(rank)
                 .build()
         }
-        if (runCatching { sm.dynamicShortcuts = wanted }.isSuccess) made = key
+        // Shortcuts pinned to the home screen keep the intent they were pinned with: refresh them too
+        // (an older version's intent has no launch key and would only open the app).
+        // False: too many changes from the background, tried again when the app is opened.
+        if (runCatching { sm.setDynamicShortcuts(wanted) && sm.updateShortcuts(wanted) }.getOrDefault(false)) made = key
     }
 
     /**

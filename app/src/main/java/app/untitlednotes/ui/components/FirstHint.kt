@@ -1,5 +1,12 @@
 package app.untitlednotes.ui.components
 
+import androidx.compose.runtime.compositionLocalOf
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
@@ -13,8 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.untitlednotes.data.AppViewModel
-import app.untitlednotes.ui.Tour
+import io.github.untitledapps.kit.tour.Tour
 import kotlinx.coroutines.delay
+
+/** False for a tab off screen, or behind "What's new": its hints wait to be seen. */
+val LocalHintsVisible = compositionLocalOf { true }
 
 /** The one-time hints, under their keys in [app.untitlednotes.data.AppSettings.seenHints]. */
 object Hints {
@@ -22,7 +32,8 @@ object Hints {
     const val NOTE_LOCK = "note-lock"
     const val TASK_STEPS = "task-steps"
     const val GROCERY_QUANTITY = "grocery-quantity"
-    val ALL = setOf(BELL_HOLD, NOTE_LOCK, TASK_STEPS, GROCERY_QUANTITY)
+    const val NOTE_HOLD = "note-hold"
+    val ALL = setOf(BELL_HOLD, NOTE_LOCK, TASK_STEPS, GROCERY_QUANTITY, NOTE_HOLD)
 }
 
 /**
@@ -43,7 +54,7 @@ fun FirstHint(
     val state = rememberTooltipState(isPersistent = true)
     // Read once: marking it seen must not take the bubble away while it shows.
     val unseen = remember { key !in vm.settings.seenHints }
-    val due = show && unseen && Tour.step == null
+    val due = show && unseen && Tour.step == null && LocalHintsVisible.current
     LaunchedEffect(due) {
         if (!due) return@LaunchedEffect
         // Once the screen has settled, so the bubble isn't missed in the motion.

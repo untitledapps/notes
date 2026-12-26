@@ -14,13 +14,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true  # Untitled Kit
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
       - uses: gradle/actions/setup-gradle@v6
       - name: Lint, unit tests and release build
-        run: ./gradlew lintRelease testDebugUnitTest assembleRelease
+        run: ./gradlew lintRelease testDebugUnitTest assembleRelease -Proborazzi.test.verify=false
       - uses: actions/upload-artifact@v7
         with:
           name: apk

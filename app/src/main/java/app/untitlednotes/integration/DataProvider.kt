@@ -1,5 +1,6 @@
 package app.untitlednotes.integration
 
+import kotlinx.coroutines.runBlocking
 import android.content.ContentProvider
 import android.content.ContentUris
 import android.content.ContentValues
@@ -10,12 +11,13 @@ import android.database.MatrixCursor
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.pm.PackageInfoCompat
 import app.untitlednotes.app
 import app.untitlednotes.data.AppSettings
 import app.untitlednotes.data.AppStore
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 import app.untitlednotes.data.FoundItem
 import app.untitlednotes.data.ItemSearch
 import app.untitlednotes.data.PlaceReminder
@@ -29,7 +31,7 @@ import app.untitlednotes.data.isLate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import app.untitlednotes.data.SharedText
-import app.untitlednotes.ui.theme.swatch
+import io.github.untitledapps.kit.theme.swatch
 import io.github.untitledapps.contract.NotesContract
 import io.github.untitledapps.contract.NotesContract.Items
 import io.github.untitledapps.contract.NotesContract.Theme
@@ -111,6 +113,7 @@ class DataProvider : ContentProvider() {
                         todo.size,
                         if (st.groceriesOn) s.groceries.count { !it.checked && s.store(it.storeId) != null } else 0,
                         if (st.notesOn) s.notes.size else 0,
+                        st.sounds.bit(),
                     ))
                 }
             }
@@ -131,6 +134,7 @@ class DataProvider : ContentProvider() {
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
+        var fresh = true
         val text = values?.getAsString(NotesContract.Insert.TEXT)?.trim().orEmpty()
         val title = values?.getAsString(NotesContract.Insert.TITLE)?.trim().orEmpty()
         val id = when (matcher.match(uri)) {
@@ -152,15 +156,26 @@ class DataProvider : ContentProvider() {
                 val quantity = values?.getAsString(NotesContract.Insert.QUANTITY)?.trim().orEmpty()
                 val before = s.groceries.map { it.id }.toSet()
                 s.addGrocery(storeId, text, quantity, null)
-                // A new line, or the line already there whose quantity grew.
+                // A new line, or the line already there whose quantity grew (that one can't be undone).
                 s.groceries.firstOrNull { it.id !in before }?.id
-                    ?: s.groceries.firstOrNull { it.storeId == storeId && !it.checked && it.name.equals(Quantity.parse(text).name, ignoreCase = true) }?.id
+                    ?: s.groceries.firstOrNull { it.storeId == storeId && !it.checked && it.name.trim().equals(Quantity.parse(text).name, ignoreCase = true) }?.id
+                        .also { fresh = false }
             }
             else -> throw IllegalArgumentException("Can't insert into $uri")
         } ?: return null
         saved()
-        return ContentUris.withAppendedId(uri, id)
+        val item = ContentUris.withAppendedId(uri, id)
+        // A line that grew holds more than this insert now: no taking it back.
+        synchronized(inserted) {
+            val now = SystemClock.elapsedRealtime()
+            inserted.values.removeAll { now - it > NotesContract.UNDO_WINDOW_MS }
+            if (fresh) inserted[item.toString()] = now else inserted.remove(item.toString())
+        }
+        return item
     }
+
+    /** Items inserted here a moment ago (their URI → when), the only ones [delete] takes back. */
+    private val inserted = HashMap<String, Long>()
 
     /** A task's [Items.DONE] set to 1 or 0 (a repeating task moves on to its next date instead); no value toggles it. */
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int {
@@ -169,6 +184,8 @@ class DataProvider : ContentProvider() {
         val id = ContentUris.parseId(uri)
         val done = values?.getAsInteger(Items.DONE)?.let { it != 0 }
         val changed = onMain {
+            // A section turned off is out of reach, as for queries and inserts.
+            if (match == TASK && !store.settings.tasksOn || match == GROCERY && !store.settings.groceriesOn) return@onMain 0
             if (match == TASK) {
                 val task = store.tasks.firstOrNull { it.id == id } ?: return@onMain 0
                 if (done == null || done != task.done) store.toggleTask(id)
@@ -182,8 +199,28 @@ class DataProvider : ContentProvider() {
         return changed
     }
 
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int =
-        throw UnsupportedOperationException("Nothing is deleted from outside the app")
+    /**
+     * Undo of an insert (NotesContract.UNDO_WINDOW_MS): only an item inserted here, through the
+     * very URI that came back, a moment ago. Notes and tasks go to the trash. Anything else: 0.
+     */
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int {
+        val match = matcher.match(uri)
+        if (match != NOTE && match != TASK && match != GROCERY) return 0
+        val at = synchronized(inserted) { inserted.remove(uri.toString()) } ?: return 0
+        if (SystemClock.elapsedRealtime() - at > NotesContract.UNDO_WINDOW_MS) return 0
+        val id = ContentUris.parseId(uri)
+        val removed = onMain {
+            val s = store
+            when (match) {
+                NOTE -> s.deleteNote(id) != null
+                TASK -> s.deleteTask(id).isNotEmpty()
+                else -> (s.grocery(id) != null).also { if (it) s.deleteGrocery(id) }
+            }
+        }
+        if (!removed) return 0
+        saved()
+        return 1
+    }
 
     override fun getType(uri: Uri): String? = when (matcher.match(uri)) {
         SEARCH, RECENT, NOTES, TASKS, GROCERIES, STORES -> "vnd.android.cursor.dir/vnd.$authority.item"
@@ -191,9 +228,14 @@ class DataProvider : ContentProvider() {
         else -> null
     }
 
-    /** Saved and shown everywhere (widgets, notification) at once, as after a widget action. */
+    /**
+     * Written before the other app gets its answer (Android can stop this one right after), then
+     * shown everywhere (widgets, notification), as after a widget action.
+     */
     private fun saved() {
         val app = context!!.app
+        val save = onMain { app.store.pendingSave() }
+        runCatching { runBlocking { save() } }
         Handler(Looper.getMainLooper()).post { app.store.scope.launch { app.commit() } }
     }
 
@@ -264,6 +306,8 @@ class DataProvider : ContentProvider() {
 
         /** Tells the observers of the provider that [kind] of data changed (called once it is saved). */
         fun notifyChanged(context: Context, kind: String) {
+            // Earlier versions of notes are never shared: nothing for other apps to refresh.
+            if (kind == AppStore.KIND_NOTE_HISTORY) return
             val path = when (kind) {
                 AppStore.KIND_NOTE -> NotesContract.PATH_NOTES
                 AppStore.KIND_TASK -> NotesContract.PATH_TASKS
@@ -272,7 +316,10 @@ class DataProvider : ContentProvider() {
                 else -> null // labels and the like: everything
             }
             val base = NotesContract.contentUri(context.packageName)
-            runCatching { context.contentResolver.notifyChange(if (path == null) base else base.buildUpon().appendPath(path).build(), null) }
+            fun notify(uri: Uri) { runCatching { context.contentResolver.notifyChange(uri, null) } }
+            notify(if (path == null) base else base.buildUpon().appendPath(path).build())
+            // The summary says which sections count and whether the sounds are on.
+            if (kind == AppStore.KIND_SETTINGS) notify(base.buildUpon().appendPath(NotesContract.PATH_SUMMARY).build())
         }
     }
 }

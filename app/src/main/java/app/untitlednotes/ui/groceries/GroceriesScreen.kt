@@ -1,5 +1,21 @@
 package app.untitlednotes.ui.groceries
 
+import app.untitlednotes.ui.components.jsonSaver
+import app.untitlednotes.ui.components.ReopenPeek
+import io.github.untitledapps.kit.components.SheetHead
+import io.github.untitledapps.kit.sound.KitSound
+import io.github.untitledapps.kit.components.LocalPageOnTop
+import kotlin.coroutines.cancellation.CancellationException
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.activity.compose.PredictiveBackHandler
+import io.github.untitledapps.kit.components.followBounce
+
+
+import androidx.compose.ui.semantics.selected
+
+
+import androidx.compose.foundation.layout.BoxWithConstraints
+
 import app.untitlednotes.data.PlaceTrigger
 import androidx.compose.material.icons.outlined.WrongLocation
 import androidx.compose.material.icons.outlined.Place
@@ -22,8 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import app.untitlednotes.ui.components.PanelColumn
-import app.untitlednotes.ui.components.AccentPicker
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.components.AccentPicker
+import io.github.untitledapps.kit.theme.Accent
 import app.untitlednotes.ui.components.FirstHint
 import app.untitlednotes.ui.components.Hints
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -35,18 +51,10 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material3.toShape
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.expandHorizontally
 import app.untitlednotes.R
-import app.untitlednotes.ui.components.popOut
-import app.untitlednotes.ui.components.popIn
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.mutableIntStateOf
 import app.untitlednotes.ui.components.LocalBlast
-import app.untitlednotes.ui.components.ConfirmDeleteButton
+import io.github.untitledapps.kit.components.ConfirmDeleteButton
 import app.untitlednotes.ui.components.AddFab
 import app.untitlednotes.ui.components.addFabColor
 import androidx.compose.animation.core.animateFloatAsState
@@ -69,28 +77,23 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShoppingCart
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -103,12 +106,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.unit.Velocity
-import kotlinx.coroutines.CoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -116,24 +114,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
 import app.untitlednotes.data.AppViewModel
 import app.untitlednotes.data.GroceryItem
 import app.untitlednotes.data.Store
 import app.untitlednotes.system.Sounds
-import app.untitlednotes.ui.components.EmptyState
+import io.github.untitledapps.kit.components.EmptyState
 import app.untitlednotes.ui.components.LocalBottomChrome
-import app.untitlednotes.ui.components.SectionHeader
-import app.untitlednotes.ui.components.StrikeText
-import app.untitlednotes.ui.components.enterStagger
+import io.github.untitledapps.kit.components.SectionHeader
+import io.github.untitledapps.kit.components.StrikeText
+import io.github.untitledapps.kit.components.ProgressPill
+import io.github.untitledapps.kit.components.enterStagger
 import app.untitlednotes.ui.components.fabLift
-import app.untitlednotes.ui.components.rememberEntrance
-import app.untitlednotes.ui.components.rememberHaptics
-import app.untitlednotes.ui.components.segmentShape
-import app.untitlednotes.ui.theme.colors
+import io.github.untitledapps.kit.components.rememberEntrance
+import io.github.untitledapps.kit.components.rememberHaptics
+import io.github.untitledapps.kit.components.segmentShape
+import io.github.untitledapps.kit.theme.colors
 import app.untitlednotes.ui.components.BigTitle
-import app.untitlednotes.ui.components.EdgeBounce
-import app.untitlednotes.ui.components.eagerPagerFling
+import io.github.untitledapps.kit.components.EdgeBounce
+import io.github.untitledapps.kit.components.eagerPagerFling
 import app.untitlednotes.ui.components.LocalPeek
 import app.untitlednotes.ui.components.peekSource
 import app.untitlednotes.ui.components.rememberPeekOpener
@@ -151,16 +149,15 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.style.TextAlign
-import androidx.activity.compose.BackHandler
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.platform.LocalContext
+import app.untitlednotes.data.GroceryShare
+import app.untitlednotes.system.ShareOut
 import androidx.compose.material.icons.rounded.Close
-import app.untitlednotes.ui.components.IconSwap
+import io.github.untitledapps.kit.components.IconSwap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.absoluteValue
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
 import app.untitlednotes.data.matches
 import app.untitlednotes.ui.AddRequest
 
@@ -202,6 +199,17 @@ fun GroceriesScreen(
     val openPeek = rememberPeekOpener()
     val fabColor = addFabColor
     val haptic = rememberHaptics()
+    val rowColor = MaterialTheme.colorScheme.surfaceContainer
+    val showStore = { id: Long -> goTo = id }
+    val closeForm: () -> Unit = { peek?.close() }
+    fun storeShown() = stores.getOrNull(pager.currentPage.coerceAtMost(stores.lastIndex))
+    ReopenPeek({ it == FAB_KEY || it == NEW_STORE_KEY || it.startsWith("grocery-") }) { state, key ->
+        when (key) {
+            FAB_KEY -> state.open(key, fabColor, 16.dp, groceryForm(vm, storeShown()?.id, showStore, closeForm))
+            NEW_STORE_KEY -> state.open(key, fabColor, 24.dp, groceryForm(vm, null, showStore, closeForm))
+            else -> key.removePrefix("grocery-").toLongOrNull()?.let(vm::grocery)?.let { state.open(key, rowColor, 20.dp, groceryCard(vm, it.id)) }
+        }
+    }
 
     // In-store mode (setting): keep the screen on while this tab is visible.
     val view = LocalView.current
@@ -213,6 +221,8 @@ fun GroceriesScreen(
 
     // The last item of the store shown goes in the cart: "ka-ching" (its pill celebrates).
     // Only a real finish counts (one more item in the cart), not a store switch or a deletion.
+    // Only on screen: from the widget (app in the background), the widget plays it.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(pager, stores.size) {
         var before: Triple<Long, Int, Int>? = null
         snapshotFlow {
@@ -223,9 +233,11 @@ fun GroceriesScreen(
         }.collect { now ->
             val was = before
             before = now
-            if (now != null && was != null && now.first == was.first && was.second > 0 && now.second == 0 && now.third > was.third) {
+            if (now != null && was != null && now.first == was.first && was.second > 0 && now.second == 0 && now.third > was.third &&
+                lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+            ) {
                 haptic(HapticFeedbackType.Confirm)
-                Sounds.play(Sounds.Effect.Checkout)
+                Sounds.play(KitSound.Checkout)
             }
         }
     }
@@ -243,10 +255,22 @@ fun GroceriesScreen(
                 if (stores.isNotEmpty()) IconButton(onClick = { searching = !searching }) {
                     IconSwap(searching) { if (it) Icon(Icons.Rounded.Close, stringResource(R.string.close_search)) else Icon(Icons.Rounded.Search, stringResource(R.string.search_every_store)) }
                 }
+                // Shares the store on screen, what's left to buy; greyed out when there is nothing.
+                val shown = stores.getOrNull(pager.currentPage)
+                val otherAisle = stringResource(R.string.other_aisle)
+                val shareText = shown?.let { GroceryShare.text(it, vm.groceries, otherAisle) }
+                if (shown != null && !searching) {
+                    val context = LocalContext.current
+                    IconButton(enabled = shareText != null, onClick = { shareText?.let { ShareOut.text(context, shown.name, it) } }) {
+                        Icon(Icons.Rounded.Share, stringResource(R.string.share_list, shown.name))
+                    }
+                }
                 IconButton(onClick = onStores) { Icon(Icons.Outlined.Storefront, stringResource(R.string.manage_stores)) }
             }
+            // The last store deleted while searching: back to the empty state and its + button.
+            LaunchedEffect(stores.isEmpty()) { if (stores.isEmpty()) searching = false }
             if (searching && stores.isNotEmpty()) {
-                GrocerySearch(vm, stores, onClose = { searching = false }) { i ->
+                GrocerySearch(vm, stores, active, onClose = { searching = false }) { i ->
                     searching = false
                     scope.launch { pager.scrollToPage(i) }
                 }
@@ -273,7 +297,7 @@ fun GroceriesScreen(
             }
             LazyRow(
                 state = tabs,
-                modifier = Modifier.fillMaxWidth().graphicsLayer { translationX = edgeBounce.offset.value * 0.6f },
+                modifier = Modifier.fillMaxWidth().followBounce(edgeBounce, 0.6f),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -288,7 +312,7 @@ fun GroceriesScreen(
                 }
                 item(key = "new-store") {
                     Surface(
-                        onClick = { openPeek(NEW_STORE_KEY, fabColor, 24.dp) { NewStorePanel(vm, onCreated = { goTo = it }, onClose = { peek?.close() }) } },
+                        onClick = { openPeek(NEW_STORE_KEY, fabColor, 24.dp, groceryForm(vm, null, showStore, closeForm)) },
                         shape = CircleShape,
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -303,7 +327,7 @@ fun GroceriesScreen(
             HorizontalPager(
                 state = pager,
                 flingBehavior = eagerPagerFling(pager),
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationX = edgeBounce.offset.value },
+                modifier = Modifier.fillMaxSize().followBounce(edgeBounce),
                 beyondViewportPageCount = 1,
                 key = { stores[it].id },
             ) { page ->
@@ -317,8 +341,7 @@ fun GroceriesScreen(
             if (AddRequest.tab == 2 && stores.isNotEmpty() && active) {
                 searching = false
                 delay(250)
-                val store = stores[pager.currentPage.coerceAtMost(stores.lastIndex)]
-                openPeek(FAB_KEY, fabColor, 16.dp) { AddItemPanel(vm, store, onClose = { peek?.close() }) }
+                openPeek(FAB_KEY, fabColor, 16.dp, groceryForm(vm, storeShown()?.id, showStore, closeForm))
                 AddRequest.tab = null
             }
         }
@@ -327,14 +350,7 @@ fun GroceriesScreen(
             AddFab(
                 if (stores.isEmpty()) newStore else stringResource(R.string.add_item),
                 open = peek?.key == FAB_KEY,
-                onClick = {
-                    if (stores.isEmpty()) {
-                        openPeek(FAB_KEY, fabColor, 16.dp) { NewStorePanel(vm, onCreated = { goTo = it }, onClose = { peek?.close() }) }
-                    } else {
-                        val store = stores[pager.currentPage.coerceAtMost(stores.lastIndex)]
-                        openPeek(FAB_KEY, fabColor, 16.dp) { AddItemPanel(vm, store, onClose = { peek?.close() }) }
-                    }
-                },
+                onClick = { openPeek(FAB_KEY, fabColor, 16.dp, groceryForm(vm, storeShown()?.id, showStore, closeForm)) },
                 modifier = Modifier.align(Alignment.BottomEnd).fabLift().padding(16.dp).peekSource(FAB_KEY),
             )
         }
@@ -435,15 +451,16 @@ private fun GroceryRow(item: GroceryItem, index: Int, count: Int, vm: AppViewMod
     val haptic = rememberHaptics()
     var shownChecked by remember(item.id, item.checked) { mutableStateOf(item.checked) }
     var pending by remember(item.id, item.checked) { mutableStateOf(false) }
-    val alpha by animateFloatAsState(if (shownChecked) 0.55f else 1f, label = "alpha")
+    val alpha by animateFloatAsState(if (shownChecked) 0.7f else 1f, label = "alpha")
     val toggle = {
         if (!pending) {
             pending = true
             haptic(if (shownChecked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-            Sounds.play(if (shownChecked) Sounds.Effect.ItemUncheck else Sounds.Effect.ItemCheck)
+            Sounds.play(if (shownChecked) KitSound.ItemUncheck else KitSound.ItemCheck)
             shownChecked = !shownChecked
             // In the store's scope: the change still happens if the row leaves the screen meanwhile.
-            vm.scope.launch { delay(320); vm.toggleGrocery(item.id) }
+            val checked = shownChecked
+            vm.scope.launch { delay(320); vm.setGroceryChecked(item.id, checked) }
         }
     }
     Surface(
@@ -455,8 +472,8 @@ private fun GroceryRow(item: GroceryItem, index: Int, count: Int, vm: AppViewMod
             Modifier
                 .combinedClickable(
                     // Tap the row for details (quantity, aisle…); the checkbox puts it in the cart.
-                    onClick = { openPeek("grocery-${item.id}", rowColor, 20.dp) { GroceryPeek(vm, store, item.id) } },
-                    onLongClick = { openPeek("grocery-${item.id}", rowColor, 20.dp) { GroceryPeek(vm, store, item.id) } },
+                    onClick = { openPeek("grocery-${item.id}", rowColor, 20.dp, groceryCard(vm, item.id)) },
+                    onLongClick = { openPeek("grocery-${item.id}", rowColor, 20.dp, groceryCard(vm, item.id)) },
                 )
                 .padding(start = 4.dp, end = 16.dp)
                 .graphicsLayer { this.alpha = alpha },
@@ -476,10 +493,10 @@ private fun GroceryRow(item: GroceryItem, index: Int, count: Int, vm: AppViewMod
 @Composable
 private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
     val haptic = rememberHaptics()
-    var name by remember { mutableStateOf("") }
-    var quantity by remember { mutableStateOf("") }
-    var aisleId by remember { mutableStateOf<Long?>(null) }
-    var typing by remember { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var quantity by rememberSaveable { mutableStateOf("") }
+    var aisleId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var typing by rememberSaveable { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val accent = store.accent.colors()
@@ -503,10 +520,16 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
             16.dp,
             content = {
             Text(stringResource(R.string.add_to_store, store.name), style = MaterialTheme.typography.titleLarge, color = accent.strong)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                FirstHint(vm, Hints.GROCERY_QUANTITY, stringResource(R.string.hint_grocery_quantity), Modifier.weight(1f)) {
+            // Name and quantity side by side; on a narrow card (small screen, large text) the
+            // quantity goes under the name, which keeps the whole width.
+            BoxWithConstraints {
+            val narrow = maxWidth < 300.dp
+            val field: @Composable (Modifier) -> Unit = { m ->
+                FirstHint(vm, Hints.GROCERY_QUANTITY, stringResource(R.string.hint_grocery_quantity), m) {
                     OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth().focusRequester(focus), placeholder = { Text(stringResource(R.string.item)) }, singleLine = true)
                 }
+            }
+            val stepper: @Composable () -> Unit = {
                 // Small stepper like the item card's; tap the number to type a unit ("500 g").
                 AnimatedContent(typing, label = "qtyMode") { edit ->
                     if (edit) {
@@ -521,6 +544,12 @@ private fun AddItemPanel(vm: AppViewModel, store: Store, onClose: () -> Unit) {
                         QtyStepper(shownQty, { quantity = it }, accent.strong, onTapValue = { typing = true })
                     }
                 }
+            }
+            if (narrow) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) { field(Modifier.fillMaxWidth()); stepper() }
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { field(Modifier.weight(1f)); stepper() }
+            }
             }
             // One line that scrolls sideways: a long name never squeezes the others (or the card).
             val suggestions = vm.suggestions(store.id, typed.name)
@@ -575,13 +604,25 @@ private fun AisleChips(store: Store, selected: Long?, onSelect: (Long?) -> Unit)
 private const val FAB_KEY = "fab-new-item"
 private const val NEW_STORE_KEY = "new-store"
 
+// Made in one place each: what they save through a screen turn is tied to the code that made them.
+private fun groceryCard(vm: AppViewModel, id: Long): @Composable () -> Unit = { GroceryPeek(vm, id) }
+
+/** The add form of the store [storeId]; null: the form of a new store first. */
+private fun groceryForm(vm: AppViewModel, storeId: Long?, onCreated: (Long) -> Unit, onClose: () -> Unit): @Composable () -> Unit = {
+    // The one it was opened on, after a screen turn too.
+    val opened by rememberSaveable { mutableStateOf(storeId) }
+    val store = opened?.let(vm::store)
+    if (opened == null) NewStorePanel(vm, onCreated, onClose)
+    else if (store != null) AddItemPanel(vm, store, onClose)
+}
+
 /**
  * A new store, then straight on to its list: once made, the form becomes the add form of the
  * new store, so the first items go in right away.
  */
 @Composable
 private fun NewStorePanel(vm: AppViewModel, onCreated: (Long) -> Unit, onClose: () -> Unit) {
-    var made by remember { mutableStateOf<Long?>(null) }
+    var made by rememberSaveable { mutableStateOf<Long?>(null) }
     AnimatedContent(
         made,
         transitionSpec = { fadeIn(tween(220, 90)) togetherWith fadeOut(tween(90)) using SizeTransform(clip = false) },
@@ -590,7 +631,7 @@ private fun NewStorePanel(vm: AppViewModel, onCreated: (Long) -> Unit, onClose: 
         val store = id?.let(vm::store)
         if (store == null) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                NewStoreForm(vm) { made = it; onCreated(it) }
+                NewStoreForm(vm, Modifier.padding(24.dp)) { made = it; onCreated(it) }
             }
         } else {
             AddItemPanel(vm, store, onClose)
@@ -607,11 +648,9 @@ private fun NewStorePanel(vm: AppViewModel, onCreated: (Long) -> Unit, onClose: 
 internal fun NewStoreForm(vm: AppViewModel, modifier: Modifier = Modifier, onCreated: (Long) -> Unit) {
     val haptic = rememberHaptics()
     var name by rememberSaveable { mutableStateOf("") }
-    var accent by remember { mutableStateOf(Accent.presets.drop(1).random()) }
+    var accent by rememberSaveable(stateSaver = jsonSaver(Accent.serializer())) { mutableStateOf(Accent.presets.drop(1).random()) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
-    val scheme = MaterialTheme.colorScheme
-    val ink by animateColorAsState(if (accent.isNone) scheme.primary else accent.colors().strong, label = "storeInk")
     fun create() {
         if (name.isBlank()) return
         haptic(HapticFeedbackType.Confirm)
@@ -619,8 +658,8 @@ internal fun NewStoreForm(vm: AppViewModel, modifier: Modifier = Modifier, onCre
         vm.updateStore(id) { it.copy(accent = accent) }
         onCreated(id)
     }
-    PanelColumn(modifier.fillMaxWidth().padding(24.dp), 16.dp, content = {
-        Text(stringResource(R.string.new_store), style = MaterialTheme.typography.titleLarge, color = ink)
+    PanelColumn(modifier.fillMaxWidth(), 16.dp, content = {
+        SheetHead(Icons.Outlined.Storefront, stringResource(R.string.new_store), accent = accent)
         OutlinedTextField(
             name, { name = it },
             Modifier.fillMaxWidth().focusRequester(focus),
@@ -719,10 +758,11 @@ private fun QtyStepper(
 /** Long-press card for an item: name, quantity stepper, aisle, cart state, delete. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
+private fun GroceryPeek(vm: AppViewModel, id: Long) {
     val peek = LocalPeek.current ?: return
     val haptic = rememberHaptics()
     val item = vm.grocery(id) ?: return
+    val store = vm.store(item.storeId) ?: return
     val accent = store.accent.colors()
     var name by remember { mutableStateOf(item.name) }
     var qty by remember { mutableStateOf(item.quantity) }
@@ -742,7 +782,7 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
             OutlinedTextField(
                 qty, { setQty(it) },
                 label = { Text(stringResource(R.string.quantity)) },
-                placeholder = { Text("e.g. 6, 500 g, 2 L") },
+                placeholder = { Text(stringResource(R.string.quantity_placeholder)) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -769,100 +809,52 @@ private fun GroceryPeek(vm: AppViewModel, store: Store, id: Long) {
     }
 }
 
-/**
- * A store pill. It fills with the store's color as items go in the cart; when the last one
- * does, a cookie-shaped check pops in and the pill bounces.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** A store's pill, with its place if it has one. */
 @Composable
-private fun StoreTab(store: Store, done: Int, total: Int, selected: Boolean, onClick: () -> Unit) {
-    val complete = total > 0 && done == total
-    val fill by animateFloatAsState(
-        if (total == 0) 0f else done.toFloat() / total,
-        MaterialTheme.motionScheme.slowSpatialSpec(), label = "tabFill",
-    )
-    val bounce = remember { Animatable(1f) }
-    val wasComplete = remember { mutableStateOf(complete) }
-    LaunchedEffect(complete) {
-        if (complete && !wasComplete.value) {
-            bounce.snapTo(1.18f)
-            bounce.animateTo(1f, spring(dampingRatio = 0.32f, stiffness = 380f))
-        }
-        wasComplete.value = complete
-    }
-    val c = store.accent.colors()
-    val scheme = MaterialTheme.colorScheme
-    val bg by animateColorAsState(
-        if (selected) (if (store.accent.isNone) scheme.secondaryContainer else c.container) else scheme.surface,
-        MaterialTheme.motionScheme.defaultEffectsSpec(), label = "tabBg",
-    )
-    val fg by animateColorAsState(
-        if (selected) (if (store.accent.isNone) scheme.onSecondaryContainer else c.onContainer) else scheme.onSurfaceVariant,
-        MaterialTheme.motionScheme.defaultEffectsSpec(), label = "tabFg",
-    )
-    val ink = if (store.accent.isNone) scheme.primary else c.strong
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = bg,
-        contentColor = fg,
-        border = if (selected) null else BorderStroke(1.dp, scheme.outlineVariant),
-        modifier = Modifier.graphicsLayer { scaleX = bounce.value; scaleY = bounce.value },
-    ) {
-        Row(
-            Modifier
-                .drawBehind { if (fill > 0f) drawRect(ink.copy(alpha = 0.18f), size = size.copy(width = size.width * fill)) }
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            store.place?.let { p ->
-                Icon(
-                    if (p.trigger == PlaceTrigger.Arrive) Icons.Outlined.Place else Icons.Outlined.WrongLocation,
-                    stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name),
-                    Modifier.size(16.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-            }
-            Text(store.name, style = MaterialTheme.typography.labelLarge)
-            AnimatedVisibility(
-                complete,
-                enter = popIn() + expandHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
-                exit = popOut() + shrinkHorizontally(MaterialTheme.motionScheme.fastSpatialSpec()),
-            ) {
-                val spin by animateFloatAsState(if (complete) 0f else -120f, MaterialTheme.motionScheme.defaultSpatialSpec(), label = "spin")
-                Row {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier
-                            .size(20.dp)
-                            .graphicsLayer { rotationZ = spin }
-                            .clip(MaterialShapes.Cookie9Sided.toShape())
-                            .background(ink),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Rounded.Check, stringResource(R.string.list_done), Modifier.size(13.dp), tint = if (store.accent.isNone) scheme.onPrimary else c.container)
-                    }
-                }
-            }
+private fun StoreTab(store: Store, done: Int, total: Int, selected: Boolean, onClick: () -> Unit) =
+    ProgressPill(store.name, store.accent, done, total, doneLabel = stringResource(R.string.list_done), selected = selected, onClick = onClick) {
+        store.place?.let { p ->
+            Icon(
+                if (p.trigger == PlaceTrigger.Arrive) Icons.Outlined.Place else Icons.Outlined.WrongLocation,
+                stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name),
+                Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(4.dp))
         }
     }
-}
-
 
 /** Search every store at once: tap a result to open its store, its box puts it in the cart. */
 @Composable
-private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, onClose: () -> Unit, onOpen: (Int) -> Unit) {
+private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, active: Boolean, onClose: () -> Unit, onOpen: (Int) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     val haptic = rememberHaptics()
     LaunchedEffect(Unit) { focus.requestFocus() }
-    BackHandler(onBack = onClose)
     val q = query.trim().lowercase()
     val order = stores.withIndex().associate { (i, s) -> s.id to i }
     val results = if (q.isEmpty()) emptyList() else vm.groceries
         .filter { it.storeId in order && matches(it.name, q) }
         .sortedWith(compareBy({ it.checked }, { order[it.storeId] }, { it.name.lowercase() }))
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    // Back by gesture: the search shrinks a little and fades under the finger, then closes.
+    val pull = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    PredictiveBackHandler(enabled = active && LocalPageOnTop.current) { events ->
+        try {
+            events.collect { pull.snapTo(it.progress) }
+        } catch (e: CancellationException) {
+            scope.launch { pull.animateTo(0f) }
+            throw e
+        }
+        onClose()
+    }
+    Column(
+        Modifier.fillMaxSize().graphicsLayer {
+            scaleX = 1f - 0.1f * pull.value
+            scaleY = scaleX
+            alpha = 1f - 0.5f * pull.value
+            transformOrigin = TransformOrigin(0.5f, 0f)
+        }.padding(horizontal = 16.dp),
+    ) {
         OutlinedTextField(
             query, { query = it },
             Modifier.fillMaxWidth().padding(top = 4.dp).focusRequester(focus),
@@ -893,7 +885,7 @@ private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, onClose: () -> 
                     Row(Modifier.clickable { onOpen(index) }.padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(item.checked, {
                             haptic(if (item.checked) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                            Sounds.play(if (item.checked) Sounds.Effect.ItemUncheck else Sounds.Effect.ItemCheck)
+                            Sounds.play(if (item.checked) KitSound.ItemUncheck else KitSound.ItemCheck)
                             vm.toggleGrocery(item.id)
                         }, Modifier.semantics { contentDescription = item.name })
                         StrikeText(Links.linkify(item.name, MaterialTheme.colorScheme.primary), item.checked, MaterialTheme.typography.bodyLarge, Modifier.weight(1f).padding(vertical = 14.dp))
@@ -903,7 +895,8 @@ private fun GrocerySearch(vm: AppViewModel, stores: List<Store>, onClose: () -> 
                         }
                         Spacer(Modifier.width(8.dp))
                         Surface(shape = CircleShape, color = c.container, contentColor = c.onContainer) {
-                            Text(store.name, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                            // A long store name never squeezes the item's own.
+                            Text(store.name, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 120.dp).padding(horizontal = 10.dp, vertical = 4.dp))
                         }
                     }
                 }

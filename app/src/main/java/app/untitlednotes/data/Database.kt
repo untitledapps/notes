@@ -1,5 +1,11 @@
 package app.untitlednotes.data
 
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
@@ -24,6 +30,9 @@ data class ItemRow(
     val json: String,
 )
 
+/** A list to write: the [rows] that changed, its new [size]; [whole] replaces all that was there. */
+class ListChange(val kind: String, val rows: List<ItemRow>, val size: Int, val whole: Boolean)
+
 @Dao
 interface ItemDao {
     @Query("SELECT * FROM items WHERE kind = :kind ORDER BY position")
@@ -39,18 +48,12 @@ interface ItemDao {
     @Query("DELETE FROM items WHERE kind = :kind AND id >= :size")
     suspend fun trim(kind: String, size: Int)
 
-    /** Writes only the rows that changed, and drops those past the list's new end. */
+    /** Writes only the rows that changed and drops those past each list's new end: all the lists, or none. */
     @Transaction
-    suspend fun patch(kind: String, rows: List<ItemRow>, size: Int) {
-        if (rows.isNotEmpty()) upsert(rows)
-        trim(kind, size)
-    }
-
-    /** Replaces a whole list atomically. */
-    @Transaction
-    suspend fun replace(kind: String, rows: List<ItemRow>) {
-        clear(kind)
-        upsert(rows)
+    suspend fun write(changes: List<ListChange>) = changes.forEach { c ->
+        if (c.whole) clear(c.kind)
+        if (c.rows.isNotEmpty()) upsert(c.rows)
+        trim(c.kind, c.size)
     }
 }
 

@@ -24,6 +24,10 @@ class MarkdownTest {
         assertEquals("Title", shown("# Title"))
     }
 
+    @Test fun `a link written as code stays as written`() {
+        assertEquals("[docs](https://example.com)", shown("`[docs](https://example.com)`"))
+    }
+
     @Test fun `links show only their label`() {
         assertEquals("see Google", shown("see [Google](https://google.com)"))
     }
@@ -89,5 +93,49 @@ class MarkdownTest {
         assertEquals("1. a\n2. " to 8, Markdown.continueList("1. a", "1. a\n", 5))
         // Enter on an empty bullet ends the list.
         assertEquals("- a\n" to 4, Markdown.continueList("- a\n- ", "- a\n- \n", 7))
+    }
+
+
+    @Test fun `plain text of a checklist starts with its words`() {
+        // The drawn box is only spaces there: a title made from it has no stray mark before the text.
+        assertEquals("Buy milk", Markdown.plain("- [ ] Buy milk").trim())
+        // A blank checklist line stays blank, so the next line names the note.
+        assertTrue(Markdown.plain("- [ ] ").isBlank())
+    }
+
+    @Test fun `a checkbox is named by its own line only`() {
+        val text = "- [ ] Milk\n- [x] **Bread**\n- [ ] Eggs"
+        val boxes = Markdown.lines(text).filterIsInstance<NoteLine.Check>().map { it.source }
+        assertEquals(listOf("Milk", "Bread", "Eggs"), boxes.map { Markdown.checkLabel(text, it) })
+    }
+
+    @Test fun `a stale index toggles nothing`() {
+        // The widget showed an older text: the index now falls in plain words.
+        val text = "Fix the box tonight\n- [ ] Milk"
+        assertEquals(text, Markdown.toggleAt(text, 7))
+        assertEquals(text, Markdown.toggleAt(text, 99))
+        assertEquals("Fix the box tonight\n- [x] Milk", Markdown.toggleAt(text, text.indexOf('[') + 1))
+    }
+
+    @Test fun `uncheck all changes only the boxes`() {
+        val text = "Trip\n- [x] Socks\n- [ ] Hat\n  * [X] Charger\nDone [x] here\n- [x]no space, not a box"
+        assertEquals("Trip\n- [ ] Socks\n- [ ] Hat\n  * [ ] Charger\nDone [x] here\n- [x]no space, not a box", Markdown.uncheckAll(text))
+    }
+
+    @Test fun `a card shows links without opening them`() {
+        val text = "See https://example.com and [docs](https://example.org)"
+        assertEquals(2, Markdown.render(text, c).text.getLinkAnnotations(0, 200).size)
+        // In a card a tap opens the note: no link to hit by mistake.
+        assertTrue(Markdown.render(text, c, tappableLinks = false).text.getLinkAnnotations(0, 200).isEmpty())
+    }
+
+    @Test fun `a style around an address keeps both, marks hidden`() {
+        assertEquals("https://example.com", shown("**https://example.com**"))
+        assertEquals("https://example.com", shown("~~https://example.com~~"))
+        assertEquals("https://example.com", shown("`https://example.com`"))
+    }
+
+    @Test fun `brackets with words after them are not a link`() {
+        assertEquals("[TODO](later this week)", shown("[TODO](later this week)"))
     }
 }

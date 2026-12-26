@@ -1,5 +1,16 @@
 package app.untitlednotes.ui.notes
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.untitledapps.kit.components.ColorSheet
+import app.untitlednotes.data.cut
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.customActions
+
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+
+import androidx.compose.foundation.layout.FlowRow
+
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
@@ -54,15 +65,12 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -96,7 +104,7 @@ import androidx.compose.material.icons.rounded.TextFormat
 import androidx.compose.material3.Surface
 import app.untitlednotes.markdown.Format
 import app.untitlednotes.markdown.FormatAction
-import app.untitlednotes.ui.components.ConfirmDeleteIconButton
+import io.github.untitledapps.kit.components.ConfirmDeleteIconButton
 import app.untitlednotes.ui.components.LocalBlast
 import app.untitlednotes.ui.components.LabelPicker
 import androidx.compose.ui.draw.drawWithContent
@@ -113,13 +121,12 @@ import app.untitlednotes.data.AppViewModel
 import app.untitlednotes.markdown.Markdown
 import app.untitlednotes.markdown.MarkdownColors
 import app.untitlednotes.markdown.MarkdownTransformation
-import app.untitlednotes.ui.components.AccentDot
-import app.untitlednotes.ui.components.AccentPicker
-import app.untitlednotes.ui.components.PredictiveBackPage
-import app.untitlednotes.ui.components.rememberHaptics
-import app.untitlednotes.ui.components.sharedContainer
-import app.untitlednotes.ui.components.sharedText
-import app.untitlednotes.ui.theme.colors
+import io.github.untitledapps.kit.components.AccentDot
+import io.github.untitledapps.kit.components.PredictiveBackPage
+import io.github.untitledapps.kit.components.rememberHaptics
+import io.github.untitledapps.kit.components.sharedContainer
+import io.github.untitledapps.kit.components.sharedText
+import io.github.untitledapps.kit.theme.colors
 import androidx.compose.ui.graphics.Color
 
 /**
@@ -134,6 +141,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
         LockedNote(note, sharedKey, onBack)
         return
     }
+    LaunchedEffect(noteId) { vm.noteOpened(noteId) }
     val haptic = rememberHaptics()
     val scheme = MaterialTheme.colorScheme
     val accent = note.accent
@@ -143,8 +151,8 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
     var title by remember { mutableStateOf(TextFieldValue(note.title)) }
     var body by remember { mutableStateOf(TextFieldValue(note.body)) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    var showColors by remember { mutableStateOf(false) }
-    var pickPlace by remember { mutableStateOf(false) }
+    var showColors by rememberSaveable { mutableStateOf(false) }
+    var pickPlace by rememberSaveable { mutableStateOf(false) }
     if (pickPlace) {
         PlacePicker(vm, note.place, onDismiss = { pickPlace = false }) { p ->
             pickPlace = false
@@ -171,6 +179,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
     }
     val rendered = remember(body.text, cursorLine, md) { Markdown.render(body.text, md, revealLine = cursorLine) }
     val currentRendered by rememberUpdatedState(rendered)
+    val res = LocalContext.current.resources
     val selection = TextSelectionColors(handleColor = md.accent, backgroundColor = md.accent.copy(alpha = 0.3f))
 
     // Where the last touch on the text went down, to correct a tap past the end of a line.
@@ -198,6 +207,23 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
     fun setBody(v: TextFieldValue) {
         body = v
         vm.updateNote(noteId) { it.copy(body = v.text) }
+    }
+
+    // Changed from outside while open here (a box on the widget): shown, not written over.
+    LaunchedEffect(note.title, note.body) {
+        val now = vm.note(noteId) ?: return@LaunchedEffect
+        fun TextFieldValue.at(text: String) = TextFieldValue(text, TextRange(this.selection.start.coerceAtMost(text.length)))
+        if (now.title != title.text) title = title.at(now.title)
+        if (now.body != body.text) body = body.at(now.body)
+    }
+
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    if (showHistory) NoteHistorySheet(vm.versionsOf(noteId), body.text, tint, onDismiss = { showHistory = false }) { v ->
+        showHistory = false
+        vm.restoreVersion(noteId, v)
+        title = TextFieldValue(v.title)
+        body = TextFieldValue(v.body)
+        blast?.notice(res.getString(R.string.version_restored))
     }
 
     PredictiveBackPage(onBack) { pageModifier ->
@@ -313,14 +339,14 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                             .sharedText("note-title-$noteId"),
                         decorationBox = { inner ->
                             if (title.text.isEmpty()) {
-                                Text(stringResource(R.string.title), style = MaterialTheme.typography.headlineMedium, color = tint.copy(alpha = 0.4f))
+                                Text(stringResource(R.string.title), style = MaterialTheme.typography.headlineMedium, color = tint.copy(alpha = 0.62f))
                             }
                             inner()
                         },
                     )
                     // Folded actions still show what is on: favorite, lock (a tap unfolds them), place.
                     val folded = !vm.settings.noteActions
-                    if (folded && (note.favorite || note.locked)) Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (folded && (note.favorite || note.locked)) FlowRow(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         val unfold = { vm.updateSettings { st -> st.copy(noteActions = true) } }
                         if (note.favorite) AssistChip(
                             onClick = unfold,
@@ -356,10 +382,19 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                         onTextLayout = { layout = it },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 160.dp)
+                            .padding(bottom = 24.dp)
                             .drawWithContent {
                                 drawContent()
                                 with(Markdown) { drawDecorations(layout, rendered, md) }
+                            }
+                            // A screen reader can't tap a drawn checkbox: each one is an action of the field.
+                            .semantics {
+                                customActions = rendered.boxes.map { b ->
+                                    val line = Markdown.checkLabel(body.text, b.source).cut(40)
+                                    CustomAccessibilityAction(res.getString(if (b.checked) R.string.uncheck_item else R.string.check_item, line)) {
+                                        setBody(body.copy(text = Markdown.toggleAt(body.text, b.source))); true
+                                    }
+                                }
                             }
                             // Tapping a drawn checkbox toggles it instead of moving the cursor.
                             .pointerInput(Unit) {
@@ -384,12 +419,14 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
                                 Text(
                                     stringResource(R.string.note_placeholder),
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = scheme.onSurface.copy(alpha = 0.4f),
+                                    color = scheme.onSurface.copy(alpha = 0.62f),
                                 )
                             }
                             inner()
                         },
                     )
+                    NoteEditedFooter(note, vm.versionsOf(noteId).size, tint, onHistory = { showHistory = true })
+                    Spacer(Modifier.height(136.dp))
                 }
             }
         }
@@ -440,14 +477,7 @@ fun NoteEditorScreen(vm: AppViewModel, noteId: Long, sharedKey: String, onBack: 
       }
     }
 
-    if (showColors) {
-        ModalBottomSheet(onDismissRequest = { showColors = false }) {
-            Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 32.dp)) {
-                Text(stringResource(R.string.note_color), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
-                AccentPicker(accent, { a -> vm.updateNote(noteId) { it.copy(accent = a) } })
-            }
-        }
-    }
+    if (showColors) ColorSheet(stringResource(R.string.note_color), accent, onDismiss = { showColors = false }) { a -> vm.updateNote(noteId) { it.copy(accent = a) } }
 }
 
 @Composable

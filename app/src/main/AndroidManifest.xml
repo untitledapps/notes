@@ -26,13 +26,6 @@
         android:label="@string/permission_data_label"
         android:protectionLevel="signature" />
 
-    <!-- Obtainium (or ObtainX) installed: it watches for updates, the app doesn't remind. -->
-    <queries>
-        <package android:name="dev.imranr.obtainium" />
-        <package android:name="dev.imranr.obtainium.fdroid" />
-        <package android:name="dev.bikram.obtainx" />
-    </queries>
-
     <application
         android:name=".UntitledApp"
         android:allowBackup="false"

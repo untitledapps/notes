@@ -17,7 +17,7 @@ import app.untitlednotes.data.PlaceReminder
 import app.untitlednotes.data.PlaceTrigger
 import app.untitlednotes.data.Step
 import app.untitlednotes.integration.DataProvider
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 import app.untitlednotes.integration.OpenActivity
 import io.github.untitledapps.contract.NotesContract
 import io.github.untitledapps.contract.NotesContract.Items
@@ -206,6 +206,53 @@ class DataProviderTest {
         }
     }
 
+    @Test
+    fun anInsertCanBeTakenBackOnceAndOnlyThat() {
+        val uri = { p: String -> path(p) }
+        // A task and a note just inserted: taken back once, into the trash.
+        val task = resolver.insert(uri(NotesContract.PATH_TASKS), ContentValues().apply { put(NotesContract.Insert.TEXT, "Undo me $stamp") })!!
+        val note = resolver.insert(uri(NotesContract.PATH_NOTES), ContentValues().apply { put(NotesContract.Insert.TEXT, "Undo note $stamp") })!!
+        assertEquals(1, resolver.delete(task, null, null))
+        assertEquals(1, resolver.delete(note, null, null))
+        assertEquals(0, resolver.delete(task, null, null))
+        val taskId = android.content.ContentUris.parseId(task)
+        val noteId = android.content.ContentUris.parseId(note)
+        onMain {
+            assertTrue(store.tasks.none { it.id == taskId })
+            assertTrue(store.trashedTasks.any { it.task.id == taskId })
+            assertTrue(store.note(noteId) == null)
+            assertTrue(store.trashedNotes.any { it.note.id == noteId })
+            store.deleteTaskForever(taskId); store.deleteNoteForever(noteId)
+        }
+        // An item made in the app itself is never deleted from outside.
+        var own = 0L
+        onMain { own = store.newNote(); store.updateNote(own) { it.copy(title = "Mine $stamp") } }
+        assertEquals(0, resolver.delete(NotesContract.itemUri(NotesContract.TYPE_NOTE, own, pkg), null, null))
+        onMain { assertNotNull(store.note(own)); store.deleteNote(own, toTrash = false) }
+        // A grocery: a new line can be taken back; a quantity added to a line already there can't.
+        var storeId = 0L
+        onMain { storeId = store.addStore("Undo shop $stamp") }
+        try {
+            val values = { ContentValues().apply { put(NotesContract.Insert.TEXT, "pears $stamp"); put(NotesContract.Insert.STORE_ID, storeId) } }
+            val first = resolver.insert(uri(NotesContract.PATH_GROCERIES), values())!!
+            val again = resolver.insert(uri(NotesContract.PATH_GROCERIES), values())!!
+            assertEquals(first, again)
+            assertEquals(0, resolver.delete(again, null, null))
+            onMain { assertNotNull(store.grocery(android.content.ContentUris.parseId(first))) }
+        } finally {
+            onMain { store.deleteStore(storeId) }
+        }
+        var other = 0L
+        onMain { other = store.addStore("Undo shop 2 $stamp") }
+        try {
+            val line = resolver.insert(uri(NotesContract.PATH_GROCERIES), ContentValues().apply { put(NotesContract.Insert.TEXT, "figs $stamp"); put(NotesContract.Insert.STORE_ID, other) })!!
+            assertEquals(1, resolver.delete(line, null, null))
+            onMain { assertTrue(store.grocery(android.content.ContentUris.parseId(line)) == null) }
+        } finally {
+            onMain { store.deleteStore(other) }
+        }
+    }
+
     private fun path(p: String) = NotesContract.contentUri(pkg).buildUpon().appendPath(p).build()
 
     @Test
@@ -246,6 +293,32 @@ class DataProviderTest {
     fun newScreensOpen() {
         for (type in listOf(NotesContract.TYPE_NOTE, NotesContract.TYPE_TASK, NotesContract.TYPE_GROCERY)) {
             assertNotNull(app.packageManager.resolveActivity(NotesContract.newIntent(type, pkg), 0))
+        }
+    }
+
+    @Test
+    fun aSectionTurnedOffCantBeChangedFromOutside() {
+        val uri = resolver.insert(path(NotesContract.PATH_TASKS), ContentValues().apply { put(NotesContract.Insert.TEXT, "Off $stamp") })!!
+        val id = android.content.ContentUris.parseId(uri)
+        onMain { store.updateSettings { it.copy(tasksOn = false) } }
+        try {
+            assertEquals(0, resolver.update(uri, ContentValues().apply { put(NotesContract.Items.DONE, 1) }, null, null))
+            onMain { assertTrue(!store.tasks.single { it.id == id }.done) }
+        } finally {
+            onMain { store.updateSettings { it.copy(tasksOn = true) }; store.tasks.removeAll { it.id == id } }
+        }
+        // Same for groceries.
+        var shop = 0L
+        onMain { shop = store.addStore("Off shop $stamp") }
+        val item = resolver.insert(path(NotesContract.PATH_GROCERIES), ContentValues().apply {
+            put(NotesContract.Insert.TEXT, "Off item $stamp"); put(NotesContract.Insert.STORE_ID, shop)
+        })!!
+        onMain { store.updateSettings { it.copy(groceriesOn = false) } }
+        try {
+            assertEquals(0, resolver.update(item, ContentValues().apply { put(NotesContract.Items.DONE, 1) }, null, null))
+            onMain { assertTrue(store.grocery(android.content.ContentUris.parseId(item))?.checked == false) }
+        } finally {
+            onMain { store.updateSettings { it.copy(groceriesOn = true) }; store.deleteStore(shop) }
         }
     }
 }

@@ -68,9 +68,11 @@ object Geofences {
             val same = old != null && old.shape == shape(w.place)
             // Where the phone is now, if known; else what fits the trigger best: "when I leave"
             // is set where one is, "when I arrive" somewhere else.
-            val inside = here?.let { distanceMeters(it.latitude, it.longitude, w.place.lat, w.place.lon) <= w.place.radius }
-                ?: old?.inside?.takeIf { same }
-                ?: (w.place.trigger == PlaceTrigger.Leave)
+            val inside = insideAfterSync(
+                old = old?.inside, same = same, force = force,
+                here = here?.let { distanceMeters(it.latitude, it.longitude, w.place.lat, w.place.lon) <= w.place.radius },
+                leave = w.place.trigger == PlaceTrigger.Leave,
+            )
             if (!same || force) {
                 try {
                     lm.addProximityAlert(w.place.lat, w.place.lon, w.place.radius.toFloat(), -1, intent(context, key))
@@ -235,3 +237,12 @@ class PlaceReceiver : BroadcastReceiver() {
         }
     }
 }
+
+/**
+ * Whether a watched place counts as "inside" after a sync. [here]: where the phone is now, if
+ * known (null otherwise); [leave]: a "when I leave" reminder.
+ */
+internal fun insideAfterSync(old: Boolean?, same: Boolean, force: Boolean, here: Boolean?, leave: Boolean): Boolean =
+    // An unchanged place keeps what the crossings said: a position heard just before its
+    // crossing arrives would swallow it (the reminder would never ring).
+    if (same && !force && old != null) old else here ?: leave

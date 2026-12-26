@@ -1,5 +1,24 @@
 package app.untitlednotes.ui.places
 
+import kotlinx.serialization.builtins.nullable
+import app.untitlednotes.ui.components.jsonSaver
+import app.untitlednotes.data.AppJson
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import io.github.untitledapps.kit.settings.shrinkToFit
+import io.github.untitledapps.kit.settings.HelpTitle
+import androidx.compose.ui.semantics.stateDescription
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.foundation.layout.FlowRow
+
+import androidx.compose.ui.semantics.Role
+
+import androidx.compose.foundation.selection.toggleable
+
+import androidx.compose.ui.graphics.toArgb
+
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.platform.LocalResources
@@ -20,19 +39,13 @@ import androidx.compose.foundation.layout.WindowInsets
 
 import androidx.compose.ui.platform.LocalDensity
 
-import androidx.compose.ui.unit.sp
 
-import androidx.compose.material3.LocalTextStyle
 
-import androidx.compose.foundation.text.TextAutoSize
 
 import androidx.compose.ui.platform.LocalConfiguration
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -126,7 +139,7 @@ import app.untitlednotes.data.SavedPlace
 import app.untitlednotes.system.Geofences
 import app.untitlednotes.system.Here
 import app.untitlednotes.system.PlaceSearch
-import app.untitlednotes.ui.components.rememberHaptics
+import io.github.untitledapps.kit.components.rememberHaptics
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -166,29 +179,30 @@ fun PlacePicker(
     val colors = MaterialTheme.colorScheme
 
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    var center by remember { mutableStateOf(initial?.let { LatLng(it.lat, it.lon) }) }
-    var radius by remember { mutableFloatStateOf((initial?.radius ?: PlaceReminder.DEFAULT_RADIUS).toFloat()) }
+    var center by rememberSaveable { mutableStateOf(initial?.let { LatLng(it.lat, it.lon) }) }
+    var radius by rememberSaveable { mutableFloatStateOf((initial?.radius ?: PlaceReminder.DEFAULT_RADIUS).toFloat()) }
     var radiusPx by remember { mutableFloatStateOf(0f) }
     // Where the camera's center is on screen: under the search bar, not behind it.
     var centerPx by remember { mutableStateOf(Offset.Unspecified) }
     var topPadPx by remember { mutableFloatStateOf(0f) }
-    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
+    var name by rememberSaveable { mutableStateOf(initial?.name.orEmpty()) }
     // Typed or picked by hand: the name no longer follows the map.
-    var nameFixed by remember { mutableStateOf(initial != null) }
-    var trigger by remember { mutableStateOf(initial?.trigger ?: PlaceTrigger.Arrive) }
-    var everyVisit by remember { mutableStateOf(initial?.everyVisit ?: everyVisitByDefault) }
-    var placeId by remember { mutableStateOf(initial?.placeId) }
-    var savePlace by remember { mutableStateOf(false) }
-    var saveKind by remember { mutableStateOf(PlaceKind.Other) }
+    var nameFixed by rememberSaveable { mutableStateOf(initial != null) }
+    var trigger by rememberSaveable { mutableStateOf(initial?.trigger ?: PlaceTrigger.Arrive) }
+    var everyVisit by rememberSaveable { mutableStateOf(initial?.everyVisit ?: everyVisitByDefault) }
+    var placeId by rememberSaveable { mutableStateOf(initial?.placeId) }
+    var savePlace by rememberSaveable { mutableStateOf(false) }
+    var saveKind by rememberSaveable { mutableStateOf(PlaceKind.Other) }
 
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var results by remember { mutableStateOf(emptyList<PlaceSearch.Result>()) }
     var searched by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
     var noFix by remember { mutableStateOf(false) }
-    var editing by remember { mutableStateOf<SavedPlace?>(null) }
-    var askBackground by remember { mutableStateOf(false) }
-    var pendingSet by remember { mutableStateOf<PlaceReminder?>(null) }
+    var editing by rememberSaveable(stateSaver = jsonSaver(SavedPlace.serializer().nullable)) { mutableStateOf<SavedPlace?>(null) }
+    var askBackground by rememberSaveable { mutableStateOf(false) }
+    // Kept while Android's own settings are open for the background permission.
+    var pendingSet by rememberSaveable(stateSaver = ReminderSaver) { mutableStateOf<PlaceReminder?>(null) }
 
     var mapSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     val density = androidx.compose.ui.platform.LocalDensity.current.density
@@ -320,9 +334,9 @@ fun PlacePicker(
         )
     }
 
-    var deleting by remember { mutableStateOf<SavedPlace?>(null) }
+    var deleting by rememberSaveable(stateSaver = jsonSaver(SavedPlace.serializer().nullable)) { mutableStateOf<SavedPlace?>(null) }
     editing?.let { p ->
-        var newName by remember(p.id) { mutableStateOf(p.name) }
+        var newName by rememberSaveable(p.id) { mutableStateOf(p.name) }
         AlertDialog(
             onDismissRequest = { editing = null },
             title = { Text(stringResource(R.string.place_edit)) },
@@ -380,7 +394,8 @@ fun PlacePicker(
                             val dp = context.resources.displayMetrics.density
                             m.uiSettings.attributionGravity = android.view.Gravity.BOTTOM or android.view.Gravity.START
                             m.uiSettings.setAttributionMargins((16 * dp).toInt(), 0, 0, (24 * dp).toInt())
-                            m.uiSettings.setAttributionTintColor(android.graphics.Color.WHITE)
+                            // The map is drawn in the theme's colors: the (i) takes their ink.
+                            m.uiSettings.setAttributionTintColor(colors.onSurfaceVariant.toArgb())
                             m.uiSettings.isRotateGesturesEnabled = false
                             m.uiSettings.isTiltGesturesEnabled = false
                             m.uiSettings.isCompassEnabled = false
@@ -483,6 +498,7 @@ fun PlacePicker(
                                             placeId = p.id; name = p.name; nameFixed = true; radius = p.radius.toFloat()
                                             moveTo(p.lat, p.lon, 16.0)
                                         },
+                                        onLongClickLabel = stringResource(R.string.place_edit),
                                         onLongClick = { haptic(HapticFeedbackType.LongPress); editing = p },
                                     ),
                                 ) {
@@ -513,9 +529,8 @@ fun PlacePicker(
                     }
                 }
             }
-                    Surface(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = colors.surfaceContainerLow, shadowElevation = 6.dp, modifier = Modifier.heightIn(max = minOf(460, (LocalConfiguration.current.screenHeightDp * 0.55f).toInt()).dp)) {
+                    Surface(shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = colors.surfaceContainerLow, shadowElevation = 6.dp, modifier = Modifier.heightIn(max = minOf(460, (LocalConfiguration.current.screenHeightDp * (if (LocalConfiguration.current.screenHeightDp < 640) 0.62f else 0.55f)).toInt()).dp)) {
                         val roomy = LocalConfiguration.current.screenWidthDp >= 400
-                        val fit = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = LocalTextStyle.current.fontSize)
                         // The settings scroll; the buttons stay in sight below them.
                         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -526,9 +541,11 @@ fun PlacePicker(
                                 placeholder = { Text(stringResource(R.string.place_pinned)) },
                                 leadingIcon = { Icon(Icons.Outlined.Place, null) },
                             )
-                            Text(stringResource(R.string.place_radius, radius.roundToInt()), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
+                            val radiusText = stringResource(R.string.place_radius, radius.roundToInt())
+                            Text(radiusText, style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                             Slider(
                                 radius, { radius = (it / 50f).roundToInt() * 50f; measure() },
+                                Modifier.semantics { stateDescription = radiusText },
                                 valueRange = PlaceReminder.MIN_RADIUS.toFloat()..PlaceReminder.MAX_RADIUS.toFloat(),
                             )
                             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -538,23 +555,21 @@ fun PlacePicker(
                                         onClick = { haptic(HapticFeedbackType.SegmentTick); trigger = t },
                                         shape = SegmentedButtonDefaults.itemShape(i, PlaceTrigger.entries.size),
                                         icon = { if (roomy) SegmentedButtonDefaults.Icon(trigger == t) },
-                                    ) { Text(stringResource(if (t == PlaceTrigger.Arrive) R.string.place_arrive else R.string.place_leave), maxLines = 1, autoSize = fit) }
+                                    ) { Text(stringResource(if (t == PlaceTrigger.Arrive) R.string.place_arrive else R.string.place_leave), maxLines = 1, autoSize = shrinkToFit()) }
                                 }
                             }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(stringResource(R.string.place_every_visit), style = MaterialTheme.typography.bodyLarge)
-                                    Text(stringResource(R.string.place_every_visit_sub), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                                }
-                                Switch(everyVisit, { everyVisit = it })
+                            Row(Modifier.heightIn(min = 48.dp).toggleable(everyVisit, role = Role.Switch) { everyVisit = it }, verticalAlignment = Alignment.CenterVertically) {
+                                HelpTitle(stringResource(R.string.place_every_visit), stringResource(R.string.place_every_visit_sub), Modifier.weight(1f))
+                                Switch(everyVisit, null)
                             }
                             if (placeId == null) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                // The whole row is the switch, read with its title.
+                                Row(Modifier.heightIn(min = 48.dp).toggleable(savePlace, role = Role.Switch) { savePlace = it }, verticalAlignment = Alignment.CenterVertically) {
                                     Text(stringResource(R.string.place_save), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                                    Switch(savePlace, { savePlace = it })
+                                    Switch(savePlace, null)
                                 }
                                 if (savePlace) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         PlaceKind.entries.forEach { k ->
                                             FilterChip(
                                                 selected = saveKind == k,
@@ -573,11 +588,11 @@ fun PlacePicker(
                         }
                             HorizontalDivider(Modifier.padding(horizontal = 20.dp), color = colors.outlineVariant.copy(alpha = 0.5f))
                             Row(Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (initial != null) TextButton(onClick = { haptic(HapticFeedbackType.Reject); onSet(null) }) { Text(stringResource(R.string.place_remove), color = colors.error, maxLines = 1, autoSize = fit) }
+                                if (initial != null) TextButton(onClick = { haptic(HapticFeedbackType.Reject); onSet(null) }) { Text(stringResource(R.string.place_remove), color = colors.error, maxLines = 1, autoSize = shrinkToFit()) }
                                 Spacer(Modifier.weight(1f))
-                                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), maxLines = 1, autoSize = fit) }
+                                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel), maxLines = 1, autoSize = shrinkToFit()) }
                                 Spacer(Modifier.width(8.dp))
-                                Button(onClick = ::confirm, enabled = center != null) { Text(stringResource(R.string.set_reminder), maxLines = 1, autoSize = fit) }
+                                Button(onClick = ::confirm, enabled = center != null) { Text(stringResource(R.string.set_reminder), maxLines = 1, autoSize = shrinkToFit()) }
                             }
                         }
                     }
@@ -592,6 +607,11 @@ internal fun PlaceKind.icon() = when (this) {
     PlaceKind.Other -> Icons.Outlined.Place
 }
 
+private val ReminderSaver = Saver<PlaceReminder?, String>(
+    save = { r -> r?.let { AppJson.encodeToString(PlaceReminder.serializer(), it) } },
+    restore = { AppJson.decodeFromString(PlaceReminder.serializer(), it) },
+)
+
 internal fun PlaceKind.label() = when (this) {
     PlaceKind.Home -> R.string.place_home
     PlaceKind.Work -> R.string.place_work
@@ -605,6 +625,7 @@ private fun MapLibreView(style: String, onReady: (MapLibreMap) -> Unit) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val view = remember {
         MapLibre.getInstance(context)
+        MapRequests.use()
         MapView(context).apply { onCreate(null) }
     }
     var ready by remember { mutableStateOf<MapLibreMap?>(null) }

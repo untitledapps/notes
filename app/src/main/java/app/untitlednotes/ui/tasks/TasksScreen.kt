@@ -1,5 +1,22 @@
 package app.untitlednotes.ui.tasks
 
+import app.untitlednotes.ui.components.jsonSaver
+import app.untitlednotes.ui.components.ReopenPeek
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Notifications
+import io.github.untitledapps.kit.components.SheetGap
+import io.github.untitledapps.kit.components.SheetPart
+import io.github.untitledapps.kit.components.SheetCard
+import io.github.untitledapps.kit.components.KitSheet
+import androidx.compose.material3.IconToggleButton
+
+import androidx.compose.foundation.layout.widthIn
+
+import io.github.untitledapps.kit.sound.KitSound
+
+import io.github.untitledapps.kit.components.spinForever
+
 import androidx.compose.ui.text.style.TextOverflow
 
 import androidx.compose.material.icons.outlined.WrongLocation
@@ -13,8 +30,9 @@ import app.untitlednotes.data.PlaceTrigger
 import app.untitlednotes.data.PlaceReminder
 
 import androidx.compose.foundation.gestures.animateScrollBy
-import app.untitlednotes.ui.tourTarget
-import app.untitlednotes.ui.Tour
+import io.github.untitledapps.kit.tour.tourTarget
+import app.untitlednotes.ui.TourSpot
+import io.github.untitledapps.kit.tour.Tour
 import app.untitlednotes.ui.components.PanelColumn
 import app.untitlednotes.ui.components.FirstHint
 import app.untitlednotes.ui.components.Hints
@@ -48,11 +66,11 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
-import app.untitlednotes.ui.components.popOut
-import app.untitlednotes.ui.components.popIn
-import app.untitlednotes.ui.components.ARMED_MS
-import app.untitlednotes.ui.components.armedShake
-import app.untitlednotes.ui.components.IconSwap
+import io.github.untitledapps.kit.components.popOut
+import io.github.untitledapps.kit.components.popIn
+import io.github.untitledapps.kit.components.ARMED_MS
+import io.github.untitledapps.kit.components.armedShake
+import io.github.untitledapps.kit.components.IconSwap
 import app.untitlednotes.ui.components.AddFab
 import app.untitlednotes.ui.components.addFabColor
 import androidx.compose.runtime.derivedStateOf
@@ -78,6 +96,7 @@ import androidx.compose.animation.core.keyframes
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
@@ -113,6 +132,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.withFrameNanos
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.nullable
+import app.untitlednotes.data.AppJson
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -154,12 +178,10 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -184,41 +206,41 @@ import androidx.compose.ui.unit.dp
 import app.untitlednotes.data.AppViewModel
 import app.untitlednotes.data.TaskItem
 import app.untitlednotes.system.Sounds
-import app.untitlednotes.ui.components.AccentPicker
+import io.github.untitledapps.kit.components.AccentPicker
 import app.untitlednotes.ui.components.BigTitle
-import app.untitlednotes.ui.components.CheckCircle
-import app.untitlednotes.ui.components.ConfirmDeleteButton
-import app.untitlednotes.ui.components.EmptyState
+import io.github.untitledapps.kit.components.CheckCircle
+import io.github.untitledapps.kit.components.ConfirmDeleteButton
+import io.github.untitledapps.kit.components.EmptyState
 import app.untitlednotes.ui.components.LocalBlast
 import app.untitlednotes.ui.components.LocalBottomChrome
 import app.untitlednotes.ui.components.LocalPeek
-import app.untitlednotes.ui.components.StrikeText
-import app.untitlednotes.ui.components.enterStagger
+import io.github.untitledapps.kit.components.StrikeText
+import io.github.untitledapps.kit.components.enterStagger
 import app.untitlednotes.ui.components.fabLift
 import app.untitlednotes.ui.components.peekSource
-import app.untitlednotes.ui.components.rememberEntrance
-import app.untitlednotes.ui.components.rememberHaptics
+import io.github.untitledapps.kit.components.rememberEntrance
+import io.github.untitledapps.kit.components.rememberHaptics
 import app.untitlednotes.ui.components.rememberPeekOpener
 import app.untitlednotes.ui.components.ReorderState
-import app.untitlednotes.ui.components.ConfettiBurst
-import app.untitlednotes.ui.components.SectionHeader
+import io.github.untitledapps.kit.components.ConfettiBurst
+import io.github.untitledapps.kit.components.SectionHeader
 import app.untitlednotes.ui.components.LabelHeader
 import app.untitlednotes.ui.components.LabelPicker
 import app.untitlednotes.ui.components.LabelPills
 import app.untitlednotes.data.AppStore
 import app.untitlednotes.data.groupByFirstTag
 import app.untitlednotes.data.Label
-import app.untitlednotes.ui.components.Burst
-import app.untitlednotes.ui.theme.shades
+import io.github.untitledapps.kit.components.Burst
+import io.github.untitledapps.kit.theme.shades
 import androidx.compose.ui.layout.positionInRoot
-import app.untitlednotes.ui.theme.swatch
+import io.github.untitledapps.kit.theme.swatch
 import androidx.compose.runtime.mutableIntStateOf
 import app.untitlednotes.ui.components.longPressDrag
 import app.untitlednotes.ui.components.rememberReorderState
 import app.untitlednotes.ui.components.reorderable
 import app.untitlednotes.ui.components.statusBarTop
-import app.untitlednotes.ui.theme.Accent
-import app.untitlednotes.ui.theme.colors
+import io.github.untitledapps.kit.theme.Accent
+import io.github.untitledapps.kit.theme.colors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -237,14 +259,14 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.spring
 import androidx.compose.ui.text.font.FontWeight
 import java.time.Duration
-import app.untitlednotes.ui.components.glow
-import app.untitlednotes.ui.components.glowColors
+import io.github.untitledapps.kit.components.glow
+import io.github.untitledapps.kit.components.glowColors
 import app.untitlednotes.ui.components.LabelSheet
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import app.untitlednotes.ui.components.segmentShape
-import app.untitlednotes.ui.settings.NavRow
+import io.github.untitledapps.kit.components.segmentShape
+import io.github.untitledapps.kit.settings.NavRow
 import app.untitlednotes.ui.settings.NotificationLabelsRow
-import app.untitlednotes.ui.settings.SwitchRow
+import io.github.untitledapps.kit.settings.SwitchRow
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import java.time.LocalTime
@@ -253,9 +275,9 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import app.untitlednotes.ui.AddRequest
 import app.untitlednotes.ui.OpenRequest
-import app.untitlednotes.ui.theme.LocalIsDark
-import app.untitlednotes.ui.theme.colorsFor
-import app.untitlednotes.ui.components.LocalPageVisible
+import io.github.untitledapps.kit.theme.LocalIsDark
+import io.github.untitledapps.kit.theme.colorsFor
+import io.github.untitledapps.kit.components.LocalPageVisible
 
 private val TaskShape = RoundedCornerShape(20.dp)
 private const val FAB_KEY = "fab-new-task"
@@ -340,13 +362,20 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
         // Another Untitled app opened a task: its card, out of its row.
         val dark = LocalIsDark.current
         val cardColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        val fabColor = addFabColor
+        // The card or the form open when the screen turns comes back, with what was being written.
+        ReopenPeek({ it == FAB_KEY || it.startsWith("task-") }) { state, key ->
+            val task = vm.tasks.firstOrNull { "task-${it.id}" == key }
+            if (key == FAB_KEY) state.open(key, fabColor, 16.dp, taskForm(vm) { state.close() })
+            else if (task != null) state.open(key, task.accent.colorsFor(dark)?.container ?: cardColor, 20.dp, taskCard(vm, task.id))
+        }
         LaunchedEffect(OpenRequest.task) {
             val id = OpenRequest.task ?: return@LaunchedEffect
             val task = vm.tasks.firstOrNull { it.id == id }
             if (task != null) {
                 delay(300) // the tab settles first
                 bringIntoView(id)
-                peek?.open("task-$id", task.accent.colorsFor(dark)?.container ?: cardColor, 20.dp) { TaskPeek(vm, id) }
+                peek?.open("task-$id", task.accent.colorsFor(dark)?.container ?: cardColor, 20.dp, taskCard(vm, id))
             }
             OpenRequest.task = null
         }
@@ -365,7 +394,7 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
                     NotificationToggle(vm, onAllSettings = onTaskSettings)
                 }
             }
-            item(key = "quick-add", contentType = "quick-add") { QuickAdd(vm, Modifier.padding(bottom = 4.dp).tourTarget(Tour.QUICK_TASK).onGloballyPositioned { quickBounds = it.boundsInRoot() }) }
+            item(key = "quick-add", contentType = "quick-add") { QuickAdd(vm, Modifier.padding(bottom = 4.dp).tourTarget(TourSpot.QUICK_TASK).onGloballyPositioned { quickBounds = it.boundsInRoot() }) }
             if (vm.tasks.isEmpty()) {
                 item(key = "empty") {
                     EmptyState(Icons.Outlined.TaskAlt, stringResource(R.string.all_clear))
@@ -381,7 +410,7 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
                         LabelHeader(vm.label(tag), Modifier.animateItem(), showHidden = vm.settings.persistentNotification)
                     }
                 } else if (groups.size > 1) {
-                    item(key = "h-unlabeled", contentType = "label") {
+                    item(key = "unlabeled-header", contentType = "label") {
                         LabelHeader(
                             Label(stringResource(R.string.no_label), hideInNotification = !vm.settings.unlabeledInNotification),
                             Modifier.animateItem(), showHidden = vm.settings.persistentNotification, plain = true,
@@ -393,7 +422,7 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
                     TaskRow(
                         task, vm,
                         Modifier.reorderable(this, reorder, task.id).enterStagger(i + offset, entrance)
-                            .then(if (task.id == tourSample) Modifier.tourTarget(Tour.TASK_ROW) else Modifier),
+                            .then(if (task.id == tourSample) Modifier.tourTarget(TourSpot.TASK_ROW) else Modifier),
                         reorder, onComplete = { celebrate(task, it) },
                     )
                 }
@@ -413,7 +442,7 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
                             Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
-                                .clickable { completedExpanded = !completedExpanded }
+                                .clickable(onClickLabel = stringResource(if (completedExpanded) io.github.untitledapps.kit.R.string.kit_collapse else io.github.untitledapps.kit.R.string.kit_expand)) { completedExpanded = !completedExpanded }
                                 .padding(horizontal = 8.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -423,7 +452,7 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
                         }
                         ConfirmDeleteButton(
                             label = stringResource(R.string.clear),
-                            armedLabel = stringResource(R.string.tap_again_to_delete),
+                            armedLabel = stringResource(io.github.untitledapps.kit.R.string.kit_tap_again_to_delete),
                             onConfirm = {
                                 val removed = vm.clearCompletedTasks()
                                 blast?.show(
@@ -447,22 +476,18 @@ fun TasksScreen(vm: AppViewModel, onTaskSettings: () -> Unit = {}) {
         ConfettiBurst(burst)
 
         // The + button grows into the new task form (container transform).
-        val fabColor = addFabColor
         AddFab(
             stringResource(R.string.new_task),
             expanded = expandedFab,
             open = peek?.key == FAB_KEY,
             onClick = {
-                openPeek(FAB_KEY, fabColor, 16.dp) {
-                    AddTaskPanel(vm, onClose = { peek?.close() })
-                }
+                openPeek(FAB_KEY, fabColor, 16.dp, taskForm(vm) { peek?.close() })
             },
             modifier = Modifier.align(Alignment.BottomEnd).fabLift().padding(16.dp).peekSource(FAB_KEY),
         )
     }
 }
 
-private val reminderFormat = ReminderFormat
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -478,12 +503,14 @@ private fun TaskRow(
     val c = task.accent.colors()
     val openPeek = rememberPeekOpener()
     val haptic = rememberHaptics()
-    var showSteps by rememberSaveable(task.id) { mutableStateOf(false) }
+    // Unfolded from the start when the setting asks for it; the arrow still folds this one.
+    val stepsOpen = vm.settings.stepsOpen
+    var showSteps by rememberSaveable(task.id, stepsOpen) { mutableStateOf(stepsOpen) }
     // Show the check + strike first, then move the row once the animation reads well.
     // Keyed on the reminder too: a repeating task stays to do, due on its next date.
     var shownDone by remember(task.id, task.done, task.reminder) { mutableStateOf(task.done) }
     var pending by remember(task.id, task.done, task.reminder) { mutableStateOf(false) }
-    val contentAlpha by animateFloatAsState(if (shownDone) 0.6f else 1f, label = "alpha")
+    val contentAlpha by animateFloatAsState(if (shownDone) 0.72f else 1f, label = "alpha")
     // Late: its reminder has passed and it is still to do. Turns on by itself when the time comes.
     // A delay only counts while the phone is awake: back on screen, the app looks at the clock again.
     var resumes by remember { mutableIntStateOf(0) }
@@ -504,14 +531,18 @@ private fun TaskRow(
         if (!pending) {
             pending = true
             if (!shownDone) {
-                Sounds.play(Sounds.Effect.TaskDone)
+                Sounds.play(KitSound.TaskDone)
                 onComplete(checkCenter)
             } else {
-                Sounds.play(Sounds.Effect.TaskUndone)
+                Sounds.play(KitSound.TaskUndone)
             }
             shownDone = !shownDone
             // In the store's scope: the change still happens if the row leaves the screen meanwhile.
-            vm.scope.launch { delay(420); vm.toggleTask(task.id) }
+            vm.scope.launch {
+                delay(420)
+                // Checked meanwhile from the widget or the notification: not undone.
+                if (vm.tasks.any { it.id == task.id && it.done == task.done && it.reminder == task.reminder }) vm.toggleTask(task.id)
+            }
         }
     }
 
@@ -519,13 +550,13 @@ private fun TaskRow(
     // the phone says so), short of that it springs back. Meanwhile the quick task's glow runs
     // round it, brighter as it goes.
     val swipeable = !task.done && reorder != null
-    var swipe by remember(task.id, task.done) { mutableFloatStateOf(0f) }
+    var swipe by remember(task.id, task.done, task.reminder) { mutableFloatStateOf(0f) }
     var doneCenter by remember { mutableStateOf(Offset.Zero) }
     var rowWidth by remember { mutableIntStateOf(0) }
     val progress = if (rowWidth == 0) 0f else (-swipe / (rowWidth / 2f)).coerceIn(0f, 1f)
     val spin = remember { Animatable(0f) }
     LaunchedEffect(swipe < 0f) {
-        if (swipe < 0f) while (true) spin.animateTo(spin.value + 360f, tween(2800, easing = LinearEasing))
+        if (swipe < 0f) spinForever(spin)
     }
     val scope = rememberCoroutineScope()
     val ring = glowColors()
@@ -598,7 +629,7 @@ private fun TaskRow(
                             if (released && armed) {
                                 // The confetti bursts from the "Done" check, where the finger let go;
                                 // then the task slides out and goes to the done ones.
-                                Sounds.play(Sounds.Effect.TaskDone)
+                                Sounds.play(KitSound.TaskDone)
                                 onComplete(doneCenter)
                                 animate(swipe, -rowWidth * 1.1f, animationSpec = tween(220)) { v, _ -> swipe = v }
                                 vm.toggleTask(task.id)
@@ -614,7 +645,9 @@ private fun TaskRow(
             Row(
                 Modifier
                     // Tap the row to see / edit it; the circle completes it.
-                    .clickable { openPeek("task-${task.id}", c.container, 20.dp) { TaskPeek(vm, task.id) } }
+                    .clickable { openPeek("task-${task.id}", c.container, 20.dp, taskCard(vm, task.id)) }
+                    // A screen reader moves the task with "Move up" / "Move down" (no long-press drag).
+                    .then(if (reorder != null) Modifier.semantics { customActions = reorder.actions(task.id) } else Modifier)
                     .fillMaxWidth()
                     .padding(start = 4.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -629,51 +662,56 @@ private fun TaskRow(
                     LabelPills(vm.labelsOf(task.tags).drop(1), Modifier.padding(top = 4.dp))
                     val stepsDone = task.steps.count { it.done }
                     if (task.reminder != null || task.steps.isNotEmpty() || task.place != null) {
-                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (task.steps.isNotEmpty()) {
+                        // Steps, reminder and place each keep their room: one goes to the next line
+                        // rather than squeezing another to nothing (small screen, large text).
+                        FlowRow(
+                            Modifier.padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (task.steps.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
                                 val progress = stringResource(R.string.steps_done, stepsDone, task.steps.size)
                                 Icon(Icons.Rounded.Checklist, null, Modifier.size(14.dp), tint = c.strong)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     "$stepsDone/${task.steps.size}",
-                                    style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f),
+                                    style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.85f),
                                     modifier = Modifier.semantics { contentDescription = progress },
                                 )
-                                if (task.reminder != null) Spacer(Modifier.width(10.dp))
                             }
-                            task.reminder?.let {
+                            task.reminder?.let { Row(verticalAlignment = Alignment.CenterVertically) {
                                 // Past its time and still to do: the line turns red.
                                 val error = MaterialTheme.colorScheme.error
                                 Icon(Icons.Rounded.Alarm, null, Modifier.size(14.dp), tint = if (late) error else c.strong)
                                 Spacer(Modifier.width(4.dp))
                                 if (late) {
                                     Text(
-                                        stringResource(R.string.overdue, it.format(reminderFormat)),
+                                        stringResource(R.string.overdue, it.format(ReminderFormat)),
                                         style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, color = error,
                                     )
                                 } else {
-                                    Text(it.format(reminderFormat), style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f))
+                                    Text(it.format(ReminderFormat), style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.85f))
                                 }
                                 task.repeat?.let { r ->
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.Rounded.Repeat, stringResource(R.string.repeats, repeatLabel(r)), Modifier.size(14.dp), tint = c.strong)
                                 }
-                            }
+                            } }
                             // Its place: arriving or leaving, the name of the place.
-                            task.place?.let { p ->
-                                if (task.reminder != null || task.steps.isNotEmpty()) Spacer(Modifier.width(10.dp))
+                            task.place?.let { p -> Row(verticalAlignment = Alignment.CenterVertically) {
                                 Icon(if (p.trigger == PlaceTrigger.Arrive) Icons.Outlined.Place else Icons.Outlined.WrongLocation, null, Modifier.size(14.dp), tint = c.strong)
                                 Spacer(Modifier.width(4.dp))
                                 Text(
                                     stringResource(if (p.trigger == PlaceTrigger.Arrive) R.string.place_arriving else R.string.place_leaving, p.name),
-                                    style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.75f),
+                                    style = MaterialTheme.typography.labelMedium, color = c.onContainer.copy(alpha = 0.85f),
                                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
                                 )
                                 if (p.everyVisit) {
                                     Spacer(Modifier.width(6.dp))
                                     Icon(Icons.Rounded.Repeat, stringResource(R.string.place_every_visit), Modifier.size(14.dp), tint = c.strong)
                                 }
-                            }
+                            } }
                         }
                     }
                     if (task.steps.isNotEmpty()) {
@@ -706,6 +744,7 @@ private fun TaskRow(
                                 .clip(RoundedCornerShape(8.dp))
                                 .toggleable(s.done, role = Role.Checkbox) { on ->
                                     haptic(if (on) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                                    Sounds.play(if (on) KitSound.TaskDone else KitSound.TaskUndone)
                                     vm.updateTask(task.id) { it.updateStep(s.id) { st -> st.copy(done = on) } }
                                 }
                                 .padding(vertical = 6.dp),
@@ -715,7 +754,7 @@ private fun TaskRow(
                             Spacer(Modifier.width(10.dp))
                             Text(
                                 s.text, style = MaterialTheme.typography.bodyMedium,
-                                color = if (s.done) c.onContainer.copy(alpha = 0.55f) else c.onContainer,
+                                color = if (s.done) c.onContainer.copy(alpha = 0.7f) else c.onContainer,
                                 textDecoration = if (s.done) TextDecoration.LineThrough else null,
                             )
                         }
@@ -726,6 +765,10 @@ private fun TaskRow(
     }
     }
 }
+
+// Made in one place each: what they save through a screen turn is tied to the code that made them.
+private fun taskCard(vm: AppViewModel, id: Long): @Composable () -> Unit = { TaskPeek(vm, id) }
+private fun taskForm(vm: AppViewModel, onClose: () -> Unit): @Composable () -> Unit = { AddTaskPanel(vm, onClose) }
 
 /** Long-press card: edit everything about a task in place. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -738,14 +781,14 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
     val c = task.accent.colors()
     var text by remember { mutableStateOf(task.text) }
     var detail by remember { mutableStateOf(task.detail) }
-    var pickReminder by remember { mutableStateOf(false) }
+    var pickReminder by rememberSaveable { mutableStateOf(false) }
     if (pickReminder) {
         ReminderPicker(task.reminder, onDismiss = { pickReminder = false }) { at ->
             pickReminder = false
             vm.updateTask(id) { it.withReminder(at) }
         }
     }
-    var pickPlace by remember { mutableStateOf(false) }
+    var pickPlace by rememberSaveable { mutableStateOf(false) }
     if (pickPlace) {
         PlacePicker(vm, task.place, onDismiss = { pickPlace = false }) { p ->
             pickPlace = false
@@ -757,7 +800,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
         PanelColumn(Modifier.fillMaxWidth().padding(start = 12.dp, end = 20.dp, top = 12.dp, bottom = 16.dp), 12.dp, content = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 CheckCircle(task.done, c.strong, {
-                    Sounds.play(if (task.done) Sounds.Effect.TaskUndone else Sounds.Effect.TaskDone)
+                    Sounds.play(if (task.done) KitSound.TaskUndone else KitSound.TaskDone)
                     vm.toggleTask(id)
                 }, label = task.text)
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
@@ -774,7 +817,7 @@ private fun TaskPeek(vm: AppViewModel, id: Long) {
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         decorationBox = { inner ->
-                            if (detail.isEmpty()) Text(stringResource(R.string.add_short_note), style = MaterialTheme.typography.labelLarge, color = c.onContainer.copy(alpha = 0.45f))
+                            if (detail.isEmpty()) Text(stringResource(R.string.add_short_note), style = MaterialTheme.typography.labelLarge, color = c.onContainer.copy(alpha = 0.65f))
                             inner()
                         },
                     )
@@ -829,8 +872,11 @@ private fun StepsEditor(vm: AppViewModel, task: TaskItem, strong: Color, ink: Co
             key(s.id) {
                 var text by remember { mutableStateOf(s.text) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = {
+                    // Read as a checkbox, checked or not, named after the step.
+                    IconToggleButton(checked = s.done, onCheckedChange = {
                         haptic(if (s.done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                        // The same sounds as a task's own box.
+                        Sounds.play(if (s.done) KitSound.TaskUndone else KitSound.TaskDone)
                         update { t -> t.updateStep(s.id) { it.copy(done = !it.done) } }
                     }) {
                         Icon(if (s.done) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank, s.text, Modifier.size(20.dp), tint = strong)
@@ -838,7 +884,7 @@ private fun StepsEditor(vm: AppViewModel, task: TaskItem, strong: Color, ink: Co
                     BasicTextField(
                         text, { v -> text = v; update { t -> t.updateStep(s.id) { it.copy(text = v) } } },
                         textStyle = MaterialTheme.typography.bodyLarge.copy(
-                            color = if (s.done) ink.copy(alpha = 0.55f) else ink,
+                            color = if (s.done) ink.copy(alpha = 0.7f) else ink,
                             textDecoration = if (s.done) TextDecoration.LineThrough else null,
                         ),
                         cursorBrush = SolidColor(strong),
@@ -847,12 +893,14 @@ private fun StepsEditor(vm: AppViewModel, task: TaskItem, strong: Color, ink: Co
                         modifier = Modifier.weight(1f),
                     )
                     IconButton(onClick = { update { t -> t.copy(steps = t.steps.filter { it.id != s.id }) } }) {
-                        Icon(Icons.Rounded.Close, stringResource(R.string.remove_step), Modifier.size(18.dp), tint = ink.copy(alpha = 0.6f))
+                        Icon(Icons.Rounded.Close, stringResource(R.string.remove_step), Modifier.size(18.dp), tint = ink.copy(alpha = 0.78f))
                     }
                 }
             }
         }
+        // Not saved through a screen turn: leaving the field adds the step, it would come twice.
         var new by remember { mutableStateOf("") }
+        val newField = remember { FocusRequester() }
         fun addStep() {
             if (new.isBlank()) return
             haptic(HapticFeedbackType.Confirm)
@@ -861,8 +909,9 @@ private fun StepsEditor(vm: AppViewModel, task: TaskItem, strong: Color, ink: Co
         }
         FirstHint(vm, Hints.TASK_STEPS, stringResource(R.string.hint_task_steps), show = task.steps.isEmpty()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Add, null, Modifier.size(20.dp), tint = strong)
+            // Adds the step and stays on the line, for the next one (like Enter).
+            IconButton(onClick = { addStep(); newField.requestFocus() }, enabled = new.isNotBlank()) {
+                Icon(Icons.Rounded.Add, stringResource(R.string.add_step), Modifier.size(20.dp), tint = if (new.isNotBlank()) strong else strong.copy(alpha = 0.45f))
             }
             BasicTextField(
                 new, { new = it },
@@ -872,9 +921,9 @@ private fun StepsEditor(vm: AppViewModel, task: TaskItem, strong: Color, ink: Co
                 // Enter adds it and stays on the line, for the next one.
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { addStep() }),
-                modifier = Modifier.weight(1f).onFocusChanged { if (!it.isFocused) addStep() },
+                modifier = Modifier.weight(1f).focusRequester(newField).onFocusChanged { if (!it.isFocused) addStep() },
                 decorationBox = { inner ->
-                    if (new.isEmpty()) Text(stringResource(R.string.add_step), style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.45f))
+                    if (new.isEmpty()) Text(stringResource(R.string.add_step), style = MaterialTheme.typography.bodyLarge, color = ink.copy(alpha = 0.65f))
                     inner()
                 },
             )
@@ -899,7 +948,7 @@ private fun ReminderChips(
     onPlace: () -> Unit,
     colors: SelectableChipColors = FilterChipDefaults.filterChipColors(),
 ) {
-    var editRepeat by remember { mutableStateOf(false) }
+    var editRepeat by rememberSaveable { mutableStateOf(false) }
     if (editRepeat && reminder != null) {
         RepeatDialog(repeat, reminder, onDismiss = { editRepeat = false }) { onRepeat(it); editRepeat = false }
     }
@@ -922,7 +971,7 @@ private fun ReminderChips(
         FilterChip(
             selected = custom,
             onClick = onPick,
-            label = { Text(if (custom && reminder != null) reminder.format(reminderFormat) else stringResource(R.string.pick)) },
+            label = { Text(if (custom && reminder != null) reminder.format(ReminderFormat) else stringResource(R.string.pick)) },
             leadingIcon = { Icon(Icons.Outlined.Event, null, Modifier.size(18.dp)) },
             colors = colors,
         )
@@ -978,10 +1027,10 @@ internal fun repeatLabel(r: Repeat): String {
 @Composable
 private fun RepeatDialog(initial: Repeat?, anchor: LocalDateTime, onDismiss: () -> Unit, onSet: (Repeat?) -> Unit) {
     val haptic = rememberHaptics()
-    var unit by remember { mutableStateOf(initial?.unit) }
-    var every by remember { mutableIntStateOf(initial?.every ?: 1) }
-    var days by remember { mutableStateOf(initial?.days?.ifEmpty { null } ?: setOf(anchor.dayOfWeek.value)) }
-    var fromDone by remember { mutableStateOf(initial?.fromDone ?: false) }
+    var unit by rememberSaveable { mutableStateOf(initial?.unit) }
+    var every by rememberSaveable { mutableIntStateOf(initial?.every ?: 1) }
+    var days by rememberSaveable { mutableStateOf(initial?.days?.ifEmpty { null } ?: setOf(anchor.dayOfWeek.value)) }
+    var fromDone by rememberSaveable { mutableStateOf(initial?.fromDone ?: false) }
     val locale = LocalConfiguration.current.locales[0]
     val choice = unit?.let { Repeat(it, every, if (it == RepeatUnit.Week && !fromDone) days else emptySet(), anchor, fromDone) }
 
@@ -990,7 +1039,11 @@ private fun RepeatDialog(initial: Repeat?, anchor: LocalDateTime, onDismiss: () 
         icon = { Icon(Icons.Rounded.Repeat, null) },
         title = { Text(stringResource(R.string.repeat)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            // On a small screen with large text the options run below the fold: picking a
+            // frequency scrolls its own choices (days of the week…) into view.
+            val scroll = rememberScrollState()
+            LaunchedEffect(unit) { if (unit != null && unit != initial?.unit) scroll.animateScrollTo(scroll.maxValue) }
+            Column(Modifier.verticalScroll(scroll), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(
                         null to R.string.repeat_never,
@@ -1061,23 +1114,23 @@ private enum class ReminderPreset(@StringRes val label: Int, val at: () -> Local
 private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
     val defaultAccent = store.settings.defaultTaskAccent
     val haptic = rememberHaptics()
-    var text by remember { mutableStateOf("") }
-    var detail by remember { mutableStateOf("") }
-    var accent by remember { mutableStateOf(defaultAccent) }
-    var reminder by remember { mutableStateOf<LocalDateTime?>(null) }
-    var repeat by remember { mutableStateOf<Repeat?>(null) }
+    var text by rememberSaveable { mutableStateOf("") }
+    var detail by rememberSaveable { mutableStateOf("") }
+    var accent by rememberSaveable(stateSaver = jsonSaver(Accent.serializer())) { mutableStateOf(defaultAccent) }
+    var reminder by rememberSaveable { mutableStateOf<LocalDateTime?>(null) }
+    var repeat by rememberSaveable(stateSaver = jsonSaver(Repeat.serializer().nullable)) { mutableStateOf<Repeat?>(null) }
     // A repeat counts from the reminder, and goes with it.
     fun setReminder(at: LocalDateTime?) {
         reminder = at
         repeat = if (at == null) null else repeat?.copy(anchor = at)
     }
-    var tags by remember { mutableStateOf(emptyList<String>()) }
-    var pickReminder by remember { mutableStateOf(false) }
+    var tags by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var pickReminder by rememberSaveable { mutableStateOf(false) }
     if (pickReminder) {
         ReminderPicker(reminder, onDismiss = { pickReminder = false }) { setReminder(it); pickReminder = false }
     }
-    var place by remember { mutableStateOf<PlaceReminder?>(null) }
-    var pickPlace by remember { mutableStateOf(false) }
+    var place by rememberSaveable(stateSaver = jsonSaver(PlaceReminder.serializer().nullable)) { mutableStateOf<PlaceReminder?>(null) }
+    var pickPlace by rememberSaveable { mutableStateOf(false) }
     if (pickPlace) {
         PlacePicker(store, place, onDismiss = { pickPlace = false }) { place = it; pickPlace = false }
     }
@@ -1125,7 +1178,7 @@ private fun AddTaskPanel(store: AppStore, onClose: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ReminderPicker(initial: LocalDateTime?, onDismiss: () -> Unit, onPick: (LocalDateTime) -> Unit) {
-    var step by remember { mutableIntStateOf(0) }
+    var step by rememberSaveable { mutableIntStateOf(0) }
     val start = initial ?: LocalDate.now().plusDays(1).atTime(9, 0)
     val today = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val dateState = rememberDatePickerState(
@@ -1180,7 +1233,9 @@ private fun NotificationToggle(vm: AppViewModel, onAllSettings: () -> Unit) {
         open = true
         countdown.snapTo(1f)
         shake.animateTo(0f, armedShake())
-        countdown.animateTo(0f, tween(ARMED_MS, easing = LinearEasing))
+        // The time is counted apart: with the phone's animations removed, the bar ends at once.
+        launch { countdown.animateTo(0f, tween(ARMED_MS, easing = LinearEasing)) }
+        delay(ARMED_MS.toLong())
         open = false
     }
     fun set(v: Boolean) {
@@ -1197,7 +1252,7 @@ private fun NotificationToggle(vm: AppViewModel, onAllSettings: () -> Unit) {
         Reliability.canAskForNotifications -> ask.launch(Reliability.NOTIFICATION_PERMISSION)
         else -> Reliability.openNotificationSettings(context)
     }
-    var sheet by remember { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
     if (sheet) BellSheet(vm, ::flip, onAllSettings = { sheet = false; onAllSettings() }, onDismiss = { sheet = false })
     val colors = MaterialTheme.colorScheme
     val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
@@ -1235,7 +1290,7 @@ private fun NotificationToggle(vm: AppViewModel, onAllSettings: () -> Unit) {
             .wrapContentWidth(Alignment.End, unbounded = true)
             .graphicsLayer { translationX = shake.value.dp.toPx() }
             // The bell itself, not the room kept for it: the spotlight is centred on it.
-            .tourTarget(Tour.BELL)
+            .tourTarget(TourSpot.BELL)
             .semantics { stateDescription = stateText },
     ) {
         Row(
@@ -1272,6 +1327,9 @@ private fun NotificationToggle(vm: AppViewModel, onAllSettings: () -> Unit) {
                     if (on) stringResource(R.string.pinned_to_notifications) else stringResource(R.string.notification_off),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Opened leftwards from the bell: never past the screen's left edge.
+                    modifier = Modifier.widthIn(max = 200.dp),
                 )
             }
         }
@@ -1306,12 +1364,12 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
     // A date in the text ("demain 18h", "friday 6pm") becomes the reminder; tapping the pill drops it.
     val locale = LocalConfiguration.current.locales[0]
     val parsed = remember(text) { QuickDate.parse(text, LocalDateTime.now(), dayFirst = locale.country != "US") }
-    var dateDropped by remember(parsed.at) { mutableStateOf(false) }
+    var dateDropped by rememberSaveable(parsed.at) { mutableStateOf(false) }
     val reminder = parsed.at?.takeUnless { dateDropped }
     fun add() {
         if (text.isBlank()) return
         haptic(HapticFeedbackType.Confirm)
-        if (reminder != null && parsed.text.isNotBlank()) vm.addTask(parsed.text, "", vm.settings.defaultTaskAccent, reminder)
+        if (reminder != null && parsed.text.isNotBlank()) vm.addTask(parsed.text, "", vm.settings.defaultTaskAccent, reminder, repeat = parsed.repeat)
         else vm.addTask(text, "", vm.settings.defaultTaskAccent, null)
         text = ""
     }
@@ -1320,9 +1378,7 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
     val glow by animateFloatAsState(if (focused) 1f else 0f, MaterialTheme.motionScheme.defaultEffectsSpec(), label = "glow")
     val spin = remember { Animatable(0f) }
     LaunchedEffect(focused) {
-        if (focused) while (true) {
-            spin.animateTo(spin.value + 360f, tween(2800, easing = LinearEasing))
-        }
+        if (focused) spinForever(spin)
     }
     // Closing the keyboard (back gesture) leaves the field too.
     val focus = LocalFocusManager.current
@@ -1356,7 +1412,8 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
                 },
             )
             parsed.at?.let { at ->
-                val label = quickDateLabel(at, locale)
+                // The repeat rides with the date: "Mon 19:00 · Every week". Dropped together.
+                val label = quickDateLabel(at, locale) + (parsed.repeat?.let { " · " + repeatLabel(it) } ?: "")
                 val description = if (dateDropped) stringResource(R.string.quick_reminder_dropped, label) else stringResource(R.string.quick_reminder, label)
                 Surface(
                     onClick = { haptic(HapticFeedbackType.SegmentTick); dateDropped = !dateDropped },
@@ -1364,15 +1421,23 @@ private fun QuickAdd(vm: AppViewModel, modifier: Modifier = Modifier) {
                     color = if (dateDropped) Color.Transparent else c.secondaryContainer,
                     contentColor = if (dateDropped) c.onSurfaceVariant else c.onSecondaryContainer,
                     border = if (dateDropped) BorderStroke(1.dp, c.outlineVariant) else null,
-                    modifier = Modifier.padding(start = 6.dp).semantics { contentDescription = description },
+                    modifier = Modifier.padding(start = 6.dp).widthIn(max = 220.dp).semantics { contentDescription = description },
                 ) {
                     Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (dateDropped) Icons.Outlined.AlarmOff else Icons.Outlined.Alarm, null, Modifier.size(16.dp))
+                        Icon(
+                            when {
+                                dateDropped -> Icons.Outlined.AlarmOff
+                                parsed.repeat != null -> Icons.Rounded.Repeat
+                                else -> Icons.Outlined.Alarm
+                            },
+                            null, Modifier.size(16.dp),
+                        )
                         Spacer(Modifier.width(4.dp))
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             textDecoration = if (dateDropped) TextDecoration.LineThrough else null,
                         )
                     }
@@ -1407,29 +1472,19 @@ internal fun quickDateLabel(at: LocalDateTime, locale: java.util.Locale): String
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BellSheet(vm: AppViewModel, onPin: (Boolean) -> Unit, onAllSettings: () -> Unit, onDismiss: () -> Unit) {
-    var labels by remember { mutableStateOf(false) }
+    var labels by rememberSaveable { mutableStateOf(false) }
     val on = vm.settings.persistentNotification
-    val card = MaterialTheme.colorScheme.surfaceContainer
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 24.dp)) {
-            Text(
-                stringResource(R.string.task_notification),
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(start = 8.dp, bottom = 16.dp),
-            )
-            Surface(shape = segmentShape(0, if (on) 2 else 1), color = card, modifier = Modifier.fillMaxWidth().animateContentSize(MaterialTheme.motionScheme.fastSpatialSpec())) {
-                SwitchRow(stringResource(R.string.pin_tasks), checked = on, help = stringResource(R.string.pin_tasks_help), onChange = onPin)
+    KitSheet(onDismiss, Icons.Outlined.Notifications, stringResource(R.string.task_notification)) {
+        SheetCard {
+            // One child: the gap comes and goes with the labels.
+            Column {
+                SheetPart { SwitchRow(stringResource(R.string.pin_tasks), checked = on, help = stringResource(R.string.pin_tasks_help), onChange = onPin) }
+                AnimatedVisibility(on) { SheetPart(Modifier.padding(top = SheetGap)) { NotificationLabelsRow(vm) } }
             }
-            AnimatedVisibility(on) {
-                Surface(shape = segmentShape(1, 2), color = card, modifier = Modifier.fillMaxWidth().padding(top = 2.dp)) { NotificationLabelsRow(vm) }
-            }
-            Spacer(Modifier.height(16.dp))
-            Surface(shape = segmentShape(0, 2), color = card, modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp)) {
-                NavRow(stringResource(R.string.manage_labels)) { labels = true }
-            }
-            Surface(shape = segmentShape(1, 2), color = card, modifier = Modifier.fillMaxWidth()) {
-                NavRow(stringResource(R.string.all_task_settings), onClick = onAllSettings)
-            }
+        }
+        SheetCard {
+            SheetPart { NavRow(stringResource(R.string.manage_labels), icon = Icons.AutoMirrored.Outlined.Label) { labels = true } }
+            SheetPart { NavRow(stringResource(R.string.all_task_settings), icon = Icons.Outlined.Tune, onClick = onAllSettings) }
         }
     }
     if (labels) LabelSheet(vm, emptyList(), {}, onDismiss = { labels = false }, manage = true)

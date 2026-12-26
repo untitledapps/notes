@@ -72,10 +72,13 @@ object Markdown {
     private val italic = Regex("""(?<![*\w])[*_](?![*_\s])(.+?)(?<![*_\s])[*_](?![*\w])""")
     private val strike = Regex("""~~(.+?)~~""")
     private val code = Regex("""`([^`]+)`""")
-    private val link = Regex("""\[([^]]+)]\(([^)]+)\)""")
+    private val link = Regex("""\[([^]]+)]\(([^)\s]+)\)""")
 
-    /** Placeholder for a drawn checkbox: an em space (the box) + a thin gap. */
-    private const val BOX = "  "
+    /**
+     * Placeholder for a drawn checkbox: an em space (the box), a word joiner, then a narrow no-break gap.
+     * Neither lets a line break between the box and the first word (a narrow card left the box alone).
+     */
+    private const val BOX = "\u2003\u2060\u202F"
 
     val EditorHeadings = listOf(26.sp, 21.sp, 18.sp)
     val CardHeadings = listOf(19.sp, 17.sp, 15.sp)
@@ -87,7 +90,8 @@ object Markdown {
      * on [revealLine] (the line being edited) so they can be changed; everywhere
      * else they are hidden.
      */
-    fun render(text: String, c: MarkdownColors, headings: List<TextUnit> = EditorHeadings, revealLine: IntRange? = null): MdRendered {
+    /** [tappableLinks] false: links look like links but don't open (a card, where a tap means the note). */
+    fun render(text: String, c: MarkdownColors, headings: List<TextUnit> = EditorHeadings, revealLine: IntRange? = null, tappableLinks: Boolean = true): MdRendered {
         val edits = ArrayList<Edit>()
         val spans = ArrayList<Triple<SpanStyle, Int, Int>>() // original coordinates
         val quoteLines = ArrayList<IntRange>()
@@ -141,7 +145,9 @@ object Markdown {
             val taken = BooleanArray(content.length)
             fun inline(regex: Regex, style: SpanStyle, markerLen: Int) {
                 regex.findAll(content).forEach { m ->
-                    if ((m.range).any { taken[it] }) return@forEach
+                    // Around a link is fine ("**https://…**"); marks that belong to something else are not.
+                    val first = m.range.first; val last = m.range.last
+                    if ((0 until markerLen).any { taken[first + it] || taken[last - it] }) return@forEach
                     m.range.forEach { taken[it] = true }
                     val s = contentStart + m.range.first
                     val e = contentStart + m.range.last + 1
@@ -155,7 +161,9 @@ object Markdown {
                     spans += Triple(style, s + markerLen, e - markerLen)
                 }
             }
+            val codes = code.findAll(content).map { it.range }.toList()
             link.findAll(content).forEach { m ->
+                if (codes.any { it.first < m.range.first && it.last > m.range.last }) return@forEach
                 m.range.forEach { taken[it] = true }
                 val s = contentStart + m.range.first
                 val label = m.groups[1]!!.range
@@ -170,6 +178,8 @@ object Markdown {
                 spans += Triple(linkStyle, ls, le)
                 links += Triple(Links.href(m.groupValues[2]), ls, le)
             }
+            // Code first: what is in it stays as written.
+            inline(code, SpanStyle(fontFamily = FontFamily.Monospace, background = c.codeBackground, fontSize = 0.92.em), 1)
             // Bare addresses (https://…, www.…): tappable as they are.
             for ((range, url) in Links.bareLinks(content)) {
                 if (range.any { taken[it] }) continue
@@ -179,7 +189,6 @@ object Markdown {
                 spans += Triple(linkStyle, s, e)
                 links += Triple(url, s, e)
             }
-            inline(code, SpanStyle(fontFamily = FontFamily.Monospace, background = c.codeBackground, fontSize = 0.92.em), 1)
             inline(bold, SpanStyle(fontWeight = FontWeight.Bold), 2)
             inline(strike, SpanStyle(textDecoration = TextDecoration.LineThrough, color = c.muted), 2)
             inline(italic, SpanStyle(fontStyle = FontStyle.Italic), 1)
@@ -247,7 +256,7 @@ object Markdown {
             }
             for ((style, s, en) in outSpans) addStyle(style, s, en)
             // Tappable where the text is only shown (cards, previews); a text field ignores them.
-            for ((url, s, en) in links) {
+            if (tappableLinks) for ((url, s, en) in links) {
                 val a = o2t[s.coerceIn(0, n)]
                 val b = o2t[en.coerceIn(0, n)]
                 if (b > a) addLink(LinkAnnotation.Url(url), a, b)
@@ -346,7 +355,16 @@ object Markdown {
     private fun inline(line: String): String =
         if (line.isBlank()) line else render(line, noColors).text.text
 
+    /** Every checked box unchecked, to use a checklist again (a packing list, a routine). Only boxes: "[x]" in a sentence stays. */
+    fun uncheckAll(text: String): String {
+        val out = StringBuilder(text)
+        lines(text).filterIsInstance<NoteLine.Check>().filter { it.checked && isBox(text, it.source) }.forEach { out.setCharAt(it.source, ' ') }
+        return out.toString()
+    }
+
+    /** Checks or unchecks the box at [boxIndex]; anything else (a stale index, say) is left alone. */
     fun toggleAt(text: String, boxIndex: Int): String {
+        if (!isBox(text, boxIndex)) return text
         val c = text[boxIndex]
         val replacement = if (c == ' ') 'x' else ' '
         return text.substring(0, boxIndex) + replacement + text.substring(boxIndex + 1)
@@ -409,7 +427,28 @@ object Markdown {
     }
 
     /** Plain-text preview for places without styling (peek, widgets later). */
-    fun plain(text: String): String = render(text, noColors).text.text.replace(ZERO_WIDTH, "\n")
+    fun plain(text: String): String = render(text, noColors).text.text.replace(ZERO_WIDTH, "\n").replace(BOX, PLAIN_BOX)
+
+    /** A drawn checkbox in plain text: only spaces, so a blank checklist line is still blank. */
+    private const val PLAIN_BOX = "\u2003\u2009"
+
+    /** The text of the checklist line whose box is at [box] in [source] (what a screen reader names it by). */
+    fun checkLabel(source: String, box: Int): String {
+        val start = lineStartOf(source, box)
+        val end = source.indexOf('\n', box).let { if (it < 0) source.length else it }
+        val line = source.substring(start, end)
+        val m = checkbox.find(line) ?: return ""
+        return inline(line.substring(m.range.last + 1)).trim()
+    }
+
+    /** True when [index] is the inside of a checklist line's box ("- [ ]"), the only place [toggleAt] changes. */
+    fun isBox(text: String, index: Int): Boolean {
+        if (index !in text.indices) return false
+        val start = lineStartOf(text, index)
+        val end = text.indexOf('\n', index).let { if (it < 0) text.length else it }
+        val m = checkbox.find(text.substring(start, end)) ?: return false
+        return start + m.range.last - 2 == index
+    }
 
     /** For text without styling ([plain], [lines]): the colors are never drawn. */
     private val noColors = MarkdownColors(Color.Unspecified, Color.Unspecified, Color.Unspecified, Color.Unspecified)

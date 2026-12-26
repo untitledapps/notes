@@ -4,6 +4,31 @@ Versions follow [Semantic Versioning](https://semver.org): MAJOR.MINOR.PATCH.
 MAJOR changes break compatibility (e.g. the backup format), MINOR adds features, PATCH fixes bugs.
 The version is set in `app/build.gradle.kts` (`appVersion`).
 
+## 1.5.0
+- Notes
+  - Earlier versions: see what a note said before and restore it, from "History" at the end of the note. Search looks there too.
+  - Hold a note to duplicate it, share it or uncheck all its boxes.
+- Tasks
+  - Type the repeat in a quick task: "Gym every monday 6pm".
+  - Steps can stay open in the list: Settings › Tasks.
+- Groceries
+  - Share a store's list, sorted by aisle.
+- Widgets
+  - Pick what a widget shows before adding it, with a preview.
+- Updates
+  - "Check for updates" replaces "Notify me": once a day at most, with a small notice at the top of the screen.
+- Backups
+  - With locked notes, exporting or picking the backup folder asks for your fingerprint or screen lock.
+  - The app tells you when it can't find the backup folder anymore.
+- Everywhere
+  - Going back follows your finger, in every settings page.
+  - New first screen, and a new look for About.
+- Fixes
+  - Turning the phone no longer closes what you were writing.
+  - Buttons and tabs stay whole with large text.
+  - A note you empty goes to the trash with its text.
+- Reminders shown before this update open the app's home when tapped, just once.
+
 ## 1.4.0
 - Reminders by place
   - Tasks, notes and stores can remind you when you arrive at a place or when you leave it. Once, or at every visit.

@@ -36,4 +36,8 @@ class LinksTest {
         assertEquals("example.com/page", Links.display("https://www.example.com/page/"))
         assertEquals(32, Links.display("https://example.com/" + "a".repeat(60)).length)
     }
+
+    @Test fun `marks around an address are not part of it`() {
+        for (m in listOf("**", "~~", "`")) assertEquals("https://example.com", Links.bareLinks("${m}https://example.com$m").single().second)
+    }
 }

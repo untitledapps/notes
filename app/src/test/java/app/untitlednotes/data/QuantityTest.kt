@@ -1,5 +1,9 @@
 package app.untitlednotes.data
 
+import io.github.untitledapps.kit.whatsnew.*
+
+import io.github.untitledapps.kit.theme.*
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
