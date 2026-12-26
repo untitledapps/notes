@@ -86,7 +86,7 @@ android {
         unitTests.isReturnDefaultValues = true
         // Screen tests run on the JVM (Robolectric) and need the app's resources.
         unitTests.isIncludeAndroidResources = true
-        // Robolectric's Android copies go in the Gradle home (D:\.code\.tools\gradle), not in ~/.m2.
+        // Robolectric's Android copies go in the Gradle home, not in ~/.m2.
         unitTests.all { it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric").path) }
     }
 
