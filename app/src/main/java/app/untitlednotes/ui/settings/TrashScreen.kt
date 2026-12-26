@@ -1,5 +1,12 @@
 package app.untitlednotes.ui.settings
 
+import io.github.untitledapps.kit.components.ConfirmDeleteIconButton
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
@@ -16,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.RestoreFromTrash
 import androidx.compose.material3.Icon
@@ -31,11 +37,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.untitlednotes.data.AppViewModel
-import app.untitlednotes.ui.components.ConfirmDeleteButton
-import app.untitlednotes.ui.components.EmptyState
-import app.untitlednotes.ui.components.rememberHaptics
-import app.untitlednotes.ui.theme.Accent
-import app.untitlednotes.ui.theme.swatch
+import io.github.untitledapps.kit.components.ConfirmDeleteButton
+import io.github.untitledapps.kit.components.EmptyState
+import io.github.untitledapps.kit.components.rememberHaptics
+import io.github.untitledapps.kit.theme.Accent
+import io.github.untitledapps.kit.theme.swatch
 
 private fun daysLeft(deletedAt: Long, keep: Int): Int {
     val left = keep - ((System.currentTimeMillis() - deletedAt) / 86_400_000L).toInt()
@@ -61,7 +67,7 @@ fun TrashScreen(vm: AppViewModel, onBack: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    stringResource(R.string.kept_for, daysLabel(vm.settings.trashDays)),
+                    stringResource(R.string.kept_for, daysLabel(vm.settings.trashDays, inSentence = true)),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
@@ -127,6 +133,7 @@ private fun TrashRow(title: String, subtitle: String, accent: Accent, onRestore:
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         IconButton(onClick = onRestore) { Icon(Icons.Outlined.RestoreFromTrash, stringResource(R.string.restore), tint = MaterialTheme.colorScheme.primary) }
-        IconButton(onClick = onDelete) { Icon(Icons.Outlined.DeleteForever, stringResource(R.string.delete_for_good), tint = MaterialTheme.colorScheme.error) }
+        // Nothing brings it back, and "Restore" is right next to it: a second tap is asked.
+        ConfirmDeleteIconButton(onDelete, contentDescription = stringResource(R.string.delete_for_good))
     }
 }

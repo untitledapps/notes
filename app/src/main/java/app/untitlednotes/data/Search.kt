@@ -1,5 +1,11 @@
 package app.untitlednotes.data
 
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import java.text.Normalizer
 
 private val marks = Regex("""\p{Mn}+""")

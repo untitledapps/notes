@@ -1,10 +1,12 @@
 package app.untitlednotes
 
+import org.junit.Assert.assertTrue
+import app.untitlednotes.system.NoteLock
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.untitlednotes.data.AppStore
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -45,5 +47,27 @@ class StorageTest {
         val readBack = AppStore(app)
         assertEquals(store.tasks.toList(), readBack.tasks.toList())
         assertEquals(store.notes.toList(), readBack.notes.toList())
+    }
+
+    @Test
+    fun importingLocksEveryNoteAgain() {
+        var before = ""
+        var withLocked = ""
+        var id = 0L
+        onMain {
+            before = store.exportJson()
+            id = store.newNote()
+            store.updateNote(id) { it.copy(title = "Secret $stamp", body = "PIN", locked = true) }
+            withLocked = store.exportJson()
+        }
+        try {
+            // Unlocked now; a backup brings a locked note with that id back: it asks again.
+            NoteLock.keepOpen(id)
+            onMain { store.restore(store.readBackup(withLocked)) }
+            onMain { assertTrue(NoteLock.hides(store.note(id)!!)) }
+        } finally {
+            onMain { store.restore(store.readBackup(before)) }
+            store.flush()
+        }
     }
 }

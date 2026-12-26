@@ -1,5 +1,7 @@
 package app.untitlednotes.integration
 
+import app.untitlednotes.system.signed
+
 import android.app.Activity
 import android.content.ContentUris
 import android.content.Intent
@@ -18,7 +20,7 @@ class OpenActivity : Activity() {
         super.onCreate(savedInstanceState)
         val uri = intent.data
         val id = uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() } ?: -1L
-        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val open = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).signed(this)
         // A new note, task or grocery item, on the app's own screen.
         if (intent.action == Intent.ACTION_INSERT && uri?.authority == NotesContract.authority(packageName)) {
             when (uri.pathSegments.firstOrNull()) {

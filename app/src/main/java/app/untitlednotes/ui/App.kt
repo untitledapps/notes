@@ -1,5 +1,43 @@
 package app.untitlednotes.ui
 
+import io.github.untitledapps.kit.tour.TOUR_PAGE_DELAY_MS
+import io.github.untitledapps.kit.tour.Tour
+import io.github.untitledapps.kit.tour.TourInvite
+import io.github.untitledapps.kit.tour.TourOverlay
+import io.github.untitledapps.kit.tour.TourPageSpec
+import io.github.untitledapps.kit.tour.tourTarget
+import io.github.untitledapps.kit.welcome.Welcome
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.TextStyle
+import io.github.untitledapps.kit.R as KitR
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import io.github.untitledapps.kit.backup.folderJustLost
+import io.github.untitledapps.kit.backup.rememberBackupFolderPicker
+import app.untitlednotes.system.NotesBackups
+import app.untitlednotes.ui.components.LocalHintsVisible
+import app.untitlednotes.ui.notes.noteTrashed
+import io.github.untitledapps.kit.components.LocalPageOnTop
+import io.github.untitledapps.kit.components.PageHost
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.hideFromAccessibility
+
+import app.untitlednotes.ui.settings.notesLibraries
+
+import io.github.untitledapps.kit.whatsnew.WhatsNewSheet
+
+import io.github.untitledapps.kit.egg.EggScreen
+
+import app.untitlednotes.ui.theme.look
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import app.untitlednotes.widget.UntitledWidgetReceiver
@@ -7,7 +45,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 import kotlinx.coroutines.delay
 import app.untitlednotes.data.moduleOn
 import androidx.compose.runtime.key
@@ -17,16 +55,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,12 +78,9 @@ import androidx.compose.material.icons.rounded.ShoppingCart
 import androidx.compose.material.icons.rounded.TaskAlt
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -64,7 +97,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.Role
-import app.untitlednotes.ui.components.pressScale
+import io.github.untitledapps.kit.components.pressScale
 import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.sin
@@ -74,16 +107,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp as lerpF
 import app.untitlednotes.ui.components.BlastHost
 import app.untitlednotes.ui.components.LocalBlast
 import app.untitlednotes.ui.components.LocalPeek
 import app.untitlednotes.ui.components.PeekHost
 import app.untitlednotes.ui.components.StatusBarScrim
-import app.untitlednotes.ui.components.LocalPageVisible
-import app.untitlednotes.ui.components.followBounce
+import io.github.untitledapps.kit.components.LocalPageVisible
+import io.github.untitledapps.kit.components.followBounce
 import app.untitlednotes.ui.settings.SettingsJump
-import app.untitlednotes.ui.components.rememberEdgeBounce
+import io.github.untitledapps.kit.components.rememberEdgeBounce
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Settings
 import app.untitlednotes.ui.components.rememberBlastState
@@ -92,7 +124,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import kotlin.math.abs
-import kotlin.math.absoluteValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -121,36 +152,38 @@ import androidx.compose.ui.unit.lerp
 import app.untitlednotes.data.AppViewModel
 import app.untitlednotes.data.WhatsNewMode
 import app.untitlednotes.ui.components.BottomChrome
-import app.untitlednotes.ui.components.LocalAppSettings
 import app.untitlednotes.ui.components.LocalBottomChrome
-import app.untitlednotes.ui.components.LocalScreenScope
-import app.untitlednotes.ui.components.LocalSharedScope
-import app.untitlednotes.ui.components.popOn
-import app.untitlednotes.ui.components.eagerPagerFling
-import app.untitlednotes.ui.components.rememberHaptics
+import io.github.untitledapps.kit.components.LocalScreenScope
+import io.github.untitledapps.kit.components.LocalSharedScope
+import io.github.untitledapps.kit.components.popOn
+import io.github.untitledapps.kit.components.eagerPagerFling
+import io.github.untitledapps.kit.components.rememberHaptics
 import app.untitlednotes.ui.groceries.GroceriesScreen
 import app.untitlednotes.ui.groceries.StoreEditorScreen
 import app.untitlednotes.ui.groceries.StoresScreen
 import app.untitlednotes.ui.notes.NoteEditorScreen
 import app.untitlednotes.ui.notes.NotesScreen
 import app.untitlednotes.ui.settings.SettingsScreen
-import app.untitlednotes.ui.settings.LicensesScreen
+import io.github.untitledapps.kit.settings.LicensesScreen
 import app.untitlednotes.ui.settings.TrashScreen
 import app.untitlednotes.ui.tasks.TasksScreen
-import app.untitlednotes.ui.theme.LocalIsDark
+import io.github.untitledapps.kit.theme.LocalIsDark
 import androidx.compose.ui.platform.LocalContext
 import app.untitlednotes.app
-import app.untitlednotes.system.Sounds
+import app.untitlednotes.system.NotesUpdates
+import app.untitlednotes.system.updateChoices
+import app.untitlednotes.system.with
+import io.github.untitledapps.kit.updates.UpdatePrompts
 
-sealed class Screen(val depth: Int) {
-    data object Home : Screen(0)
-    data class Editor(val noteId: Long, val sharedKey: String) : Screen(1)
-    data object Settings : Screen(1)
-    data object Stores : Screen(2)
-    data object Licenses : Screen(2)
-    data object Trash : Screen(2)
-    data object Egg : Screen(2)
-    data class StoreEditor(val storeId: Long) : Screen(3)
+sealed class Screen {
+    data object Home : Screen()
+    data class Editor(val noteId: Long, val sharedKey: String) : Screen()
+    data object Settings : Screen()
+    data object Stores : Screen()
+    data object Licenses : Screen()
+    data object Trash : Screen()
+    data object Egg : Screen()
+    data class StoreEditor(val storeId: Long) : Screen()
 }
 
 /**
@@ -263,60 +296,84 @@ fun App(
     }
     val blast = rememberBlastState()
 
-    // Keep status/navigation bar icons readable when the theme is forced light/dark.
-    val dark = LocalIsDark.current
-    LaunchedEffect(dark) {
-        val style = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark }
-        (host as? ComponentActivity)?.enableEdgeToEdge(style, style)
+    val context = LocalContext.current
+    // The daily backup lost its folder: said once, when the app is opened (not over the first screens).
+    val backups = remember { NotesBackups(context.app) }
+    val pickBackupFolder = rememberBackupFolderPicker(backups)
+    val free = vm.settings.onboarded && !whatsNew && Tour.step == null
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(free, lifecycle) {
+        if (free) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (backups.folderJustLost(context)) blast.notice(
+                blast.resources.getString(KitR.string.kit_backup_folder_missing), blast.resources.getString(KitR.string.kit_choose_folder), pickBackupFolder,
+            )
+        }
     }
 
-    CompositionLocalProvider(LocalAppSettings provides vm.settings, LocalPeek provides peek, LocalBlast provides blast) {
+    // Keep status/navigation bar icons readable when the theme is forced light/dark.
+    val dark = LocalIsDark.current
+    // Applied at once, before a screen with bars of its own (the hidden one) sets them.
+    DisposableEffect(dark) {
+        val style = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT) { dark }
+        (host as? ComponentActivity)?.enableEdgeToEdge(style, style)
+        onDispose { }
+    }
+
+    CompositionLocalProvider(LocalPeek provides peek, LocalBlast provides blast) {
         // Surface sets the content color, so text is never black-on-black in dark mode.
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            if (!vm.settings.onboarded) Onboarding(vm) else Box(Modifier.fillMaxSize()) {
+            val welcome = remember { Welcome() }
+            // Ready under the first screen while that one leaves.
+            if (vm.settings.onboarded) Box(Modifier.fillMaxSize()) {
                 SharedTransitionLayout(
-                    Modifier.graphicsLayer {
+                    Modifier.semantics { if (peek.key != null) hideFromAccessibility() }.graphicsLayer {
                         // The page behind a peek softly blurs.
                         val p = peek.progress.value.coerceIn(0f, 1f)
                         renderEffect = if (p > 0.01f) BlurEffect(18.dp.toPx() * p, 18.dp.toPx() * p, TileMode.Decal) else null
                     },
                 ) {
                     CompositionLocalProvider(LocalSharedScope provides this) {
-                        AnimatedContent(
-                            targetState = nav.current,
+                        // Pages slide over each other and follow the finger on the way back. Not a
+                        // note: it grows out of its card and shrinks back into it.
+                        PageHost(
+                            stack = nav.stack,
+                            onBack = nav::back,
+                            systemBack = { it !is Screen.Editor },
                             transitionSpec = {
                                 if (initialState is Screen.Editor || targetState is Screen.Editor) {
                                     // Container transform handles the motion; just crossfade the rest.
                                     fadeIn(tween(250)) togetherWith fadeOut(tween(200))
-                                } else {
-                                    // Material "shared axis X" for hierarchical navigation.
-                                    val forward = targetState.depth > initialState.depth
-                                    val dir = if (forward) 1 else -1
-                                    (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 380f)) { it * dir / 4 } + fadeIn(tween(220, 60)))
-                                        .togetherWith(slideOutHorizontally(spring(dampingRatio = 0.9f, stiffness = 380f)) { -it * dir / 4 } + fadeOut(tween(120)))
-                                        .apply { targetContentZIndex = targetState.depth.toFloat() }
-                                }
+                                } else null
                             },
-                            label = "screen",
                         ) { target ->
                             CompositionLocalProvider(LocalScreenScope provides this) {
                                 when (target) {
                                     Screen.Home -> saveable.SaveableStateProvider("home") {
-                                        Home(vm = vm, tab = tab, onTab = { tab = it }, nav = nav, openStore = storeToOpen, onStoreOpened = { storeToOpen = null }, canInvite = !whatsNew)
+                                        Home(vm = vm, tab = tab, onTab = { tab = it }, nav = nav, openStore = storeToOpen, onStoreOpened = { storeToOpen = null }, canInvite = !whatsNew, welcome = welcome)
                                     }
-                                    is Screen.Editor -> NoteEditorScreen(
-                                        vm = vm,
-                                        noteId = target.noteId,
-                                        sharedKey = target.sharedKey,
-                                        onBack = {
-                                            if (vm.note(target.noteId)?.isBlank == true) vm.deleteNote(target.noteId, toTrash = false)
-                                            nav.back()
-                                        },
-                                    )
+                                    // Deleted while open (Undo of a copy, another app): nothing left to show.
+                                    is Screen.Editor -> {
+                                        val note = vm.note(target.noteId)
+                                        if (note == null) LaunchedEffect(target) { if (nav.current == target) nav.back() }
+                                        else {
+                                            val colors = note.accent.colors()
+                                            NoteEditorScreen(
+                                                vm = vm,
+                                                noteId = target.noteId,
+                                                sharedKey = target.sharedKey,
+                                                onBack = {
+                                                    // Left empty: dropped, or to the trash with what it last said.
+                                                    if (vm.note(target.noteId)?.isBlank == true) vm.deleteNote(target.noteId)?.let { blast.noteTrashed(it, vm, colors) }
+                                                    vm.noteClosed()
+                                                    nav.back()
+                                                },
+                                            )
+                                        }
+                                    }
                                     Screen.Settings -> SettingsScreen(vm, onBack = nav::back, onStores = { nav.go(Screen.Stores) }, onLicenses = { nav.go(Screen.Licenses) }, onTrash = { nav.go(Screen.Trash) }, onWhatsNew = { whatsNew = true }, onEgg = { nav.go(Screen.Egg) })
                                     Screen.Trash -> TrashScreen(vm, onBack = nav::back)
-                                    Screen.Egg -> EggScreen(version, onBack = nav::back)
-                                    Screen.Licenses -> LicensesScreen(onBack = nav::back)
+                                    Screen.Egg -> EggScreen(stringResource(R.string.app_name), vm.settings.look(), version, onBack = nav::back)
+                                    Screen.Licenses -> LicensesScreen(notesLibraries, onBack = nav::back)
                                     Screen.Stores -> StoresScreen(vm, onBack = nav::back, onOpen = { nav.go(Screen.StoreEditor(it)) })
                                     is Screen.StoreEditor -> StoreEditorScreen(vm, target.storeId, onBack = nav::back)
                                 }
@@ -329,6 +386,8 @@ fun App(
                 if (whatsNew) {
                     val seen = { vm.updateSettings { it.copy(lastSeenVersion = version) } }
                     WhatsNewSheet(
+                        appName = stringResource(R.string.app_name),
+                        icon = R.drawable.ic_launcher_foreground,
                         version = version,
                         onDismiss = { whatsNew = false; seen() },
                         onNeverShow = if (vm.settings.whatsNew == WhatsNewMode.Never) null else {
@@ -337,6 +396,8 @@ fun App(
                     )
                 }
             }
+            if (!vm.settings.onboarded || welcome.leaving) Onboarding(vm, welcome)
+            if (welcome.leaving) LaunchedEffect(Unit) { welcome.play() }
         }
     }
 }
@@ -350,6 +411,7 @@ private fun Home(
     openStore: Long? = null,
     onStoreOpened: () -> Unit = {},
     canInvite: Boolean = true,
+    welcome: Welcome,
 ) {
     val haptic = rememberHaptics()
     val scope = rememberCoroutineScope()
@@ -394,10 +456,22 @@ private fun Home(
     LaunchedEffect(tab, pager) { pageOf(tab).let { if (pager.settledPage != it) pager.scrollToPage(it) } }
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.drop(1).collect { tabs.getOrNull(it)?.let { t -> onTab(t.ordinal) } } }
     LaunchedEffect(selected, hideOnScroll) { navVisible = true }
-    BackHandler(enabled = pager.currentPage != start) { scope.launch { pager.animateScrollToPage(start) } }
+    BackHandler(enabled = LocalPageOnTop.current && pager.currentPage != start) { scope.launch { pager.animateScrollToPage(start) } }
 
     val chrome = BottomChrome(navHeight) { lerp(systemBottom, navHeight, navProgress) }
 
+    val widgets = AppWidgetManager.getInstance(LocalContext.current)
+    val appContext = LocalContext.current.applicationContext
+    val tourSteps = remember(tabs) { tourSteps(tabs.map { it.ordinal }, TourSpot.tab(SETTINGS_TAB), if (!widgets.isRequestPinAppWidgetSupported) null else ({
+        // The launcher asks where to put it; the tour goes on meanwhile.
+        widgets.requestPinAppWidget(ComponentName(appContext, UntitledWidgetReceiver::class.java), null, null)
+        Tour.step = Tour.step?.plus(1)
+    })) }
+    // During the tour, a screen reader only reads its card: the page behind is out of reach
+    // (except the sample task of the swipe step, which is there to be tried).
+    val touring = canInvite && Tour.step?.let { tourSteps.getOrNull(it) } != null
+    val inviting = canInvite && Tour.step == null && TOUR_SEEN !in settings.seenHints
+    val tryingSwipe = touring && Tour.step?.let { tourSteps.getOrNull(it)?.gesture } != null
     CompositionLocalProvider(LocalBottomChrome provides chrome) {
         Box(Modifier.fillMaxSize()) {
             // Swipe between Notes, Tasks and Groceries.
@@ -405,12 +479,13 @@ private fun Home(
                 state = pager,
                 flingBehavior = eagerPagerFling(pager),
                 beyondViewportPageCount = 2,
-                modifier = Modifier.fillMaxSize().nestedScroll(scrollWatcher).nestedScroll(edge).followBounce(edge),
+                modifier = Modifier.fillMaxSize().nestedScroll(scrollWatcher).nestedScroll(edge).followBounce(edge)
+                    .semantics { if (inviting || (touring && !tryingSwipe)) hideFromAccessibility() },
                 key = { tabs[it].name },
             ) { page ->
                 Box(Modifier.fillMaxSize()) {
                     // Each tab plays its entrance when it is the page being shown (or swiped to).
-                    CompositionLocalProvider(LocalPageVisible provides (pager.targetPage == page)) {
+                    CompositionLocalProvider(LocalPageVisible provides (pager.targetPage == page), LocalHintsVisible provides (pager.targetPage == page && canInvite)) {
                         when (tabs[page]) {
                             Tab.Notes -> {
                                 val newNote = {
@@ -442,7 +517,8 @@ private fun Home(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .onSizeChanged { navHeightPx = it.height }
-                    .graphicsLayer { translationY = (1f - navProgress) * size.height },
+                    .graphicsLayer { translationY = (1f - navProgress) * size.height }
+                    .semantics { if (inviting || touring) hideFromAccessibility() },
             ) {
                 BottomBar(pager, tabs, selected, onSettings = { nav.go(Screen.Settings) }) { i ->
                     if (i != selected) haptic(HapticFeedbackType.SegmentTick)
@@ -452,9 +528,7 @@ private fun Home(
 
             // The guided tour: offered once. Each step brings its tab.
             val context = LocalContext.current
-            val widgets = remember { AppWidgetManager.getInstance(context) }
-            val tourSteps = remember(tabs) { tourSteps(tabs.map { it.ordinal }, Tour.tab(SETTINGS_TAB), widgets.isRequestPinAppWidgetSupported) }
-            val seenTour = { vm.updateSettings { it.copy(seenHints = it.seenHints + Tour.SEEN) } }
+            val seenTour = { vm.updateSettings { it.copy(seenHints = it.seenHints + TOUR_SEEN) } }
             // Where the tour is goes in the settings: closed halfway, the app picks it up there.
             // Once it's over, the sample task it made goes away.
             LaunchedEffect(Unit) {
@@ -469,11 +543,13 @@ private fun Home(
             }
             val step = Tour.step
             // Not over "What's new": one thing at a time.
-            if (step == null && canInvite && Tour.SEEN !in settings.seenHints) {
-                TourInvite(onStart = { seenTour(); Tour.step = 0 }, onDecline = seenTour)
+            AnimatedVisibility(inviting, enter = EnterTransition.None, exit = fadeOut(tween(200))) {
+                TourInvite(welcome, R.drawable.ic_launcher_foreground, onStart = { seenTour(); Tour.step = 0 }, onDecline = seenTour)
             }
             // Then, and never during the tour or over "What's new": staying up to date.
-            if (step == null && canInvite && Tour.SEEN in settings.seenHints) UpdatePrompts(vm)
+            if (step == null && canInvite && TOUR_SEEN in settings.seenHints) {
+                UpdatePrompts(NotesUpdates, context.app.versionName, settings.updateChoices) { c -> vm.updateSettings { it.with(c) } }
+            }
             // A tour picked up after a restart waits for "What's new" to be closed.
             if (step != null && canInvite) {
                 if (step !in tourSteps.indices) {
@@ -495,7 +571,7 @@ private fun Home(
 
                     // The swipe to try: on a sample task of its own, never on one of yours. Once
                     // it's checked off, the tour goes on by itself.
-                    val trying = current.extra == TourExtra.Swipe
+                    val trying = current.gesture != null
                     val sample = stringResource(R.string.tour_swipe_demo)
                     LaunchedEffect(trying) {
                         if (!trying || vm.tasks.any { it.id == vm.settings.tourDemo }) return@LaunchedEffect
@@ -517,11 +593,6 @@ private fun Home(
                         tourSteps, step, moving || (trying && sampleDone),
                         onNext = { Tour.step = step + 1 },
                         onEnd = { Tour.step = null; seenTour() },
-                        onAction = {
-                            // The launcher asks where to put it; the tour goes on meanwhile.
-                            widgets.requestPinAppWidget(ComponentName(context, UntitledWidgetReceiver::class.java), null, null)
-                            Tour.step = step + 1
-                        },
                     )
                 }
             }
@@ -537,7 +608,7 @@ private fun Home(
 @Composable
 private fun BottomBar(pager: PagerState, tabs: List<Tab>, selected: Int, onSettings: () -> Unit, onSelect: (Int) -> Unit) {
     val pill = MaterialTheme.colorScheme.secondaryContainer
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.tourTarget(Tour.NAV)) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.tourTarget(TourSpot.NAV)) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -558,16 +629,25 @@ private fun BottomBar(pager: PagerState, tabs: List<Tab>, selected: Int, onSetti
                     drawRoundRect(pill, Offset(centerX - width / 2f, top), Size(width, height), CornerRadius(height / 2f))
                 },
             )
+            // With large text on a small screen, the longest name sets the size of them all: smaller rather than cut.
+            val names = tabs.map { stringResource(it.label) } + stringResource(R.string.tab_settings)
+            val style = MaterialTheme.typography.labelMedium
+            val measurer = rememberTextMeasurer()
+            val room = with(LocalDensity.current) { (itemWidth - 4.dp).toPx() }
+            val label = remember(names, style, room, measurer) {
+                val widest = names.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }
+                if (widest <= room) style else style.copy(fontSize = style.fontSize * (room / widest) * 0.98f)
+            }
             Row(Modifier.fillMaxSize()) {
-                tabs.forEachIndexed { i, t -> BottomBarItem(stringResource(t.label), t.icon, t.selectedIcon, i == selected, Modifier.weight(1f).tourTarget(Tour.tab(t.name))) { onSelect(i) } }
-                BottomBarItem(stringResource(R.string.tab_settings), Icons.Outlined.Settings, Icons.Rounded.Settings, selected = false, Modifier.weight(1f).tourTarget(Tour.tab(SETTINGS_TAB)), onClick = onSettings)
+                tabs.forEachIndexed { i, t -> BottomBarItem(names[i], label, t.icon, t.selectedIcon, i == selected, Modifier.weight(1f).tourTarget(TourSpot.tab(t.name))) { onSelect(i) } }
+                BottomBarItem(names.last(), label, Icons.Outlined.Settings, Icons.Rounded.Settings, selected = false, Modifier.weight(1f).tourTarget(TourSpot.tab(SETTINGS_TAB)), isTab = false, onClick = onSettings)
             }
         }
     }
 }
 
 @Composable
-private fun BottomBarItem(label: String, icon: ImageVector, selectedIcon: ImageVector, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun BottomBarItem(label: String, style: TextStyle, icon: ImageVector, selectedIcon: ImageVector, selected: Boolean, modifier: Modifier, isTab: Boolean = true, onClick: () -> Unit) {
     val labelColor by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         MaterialTheme.motionScheme.defaultEffectsSpec(), label = "label",
@@ -576,7 +656,11 @@ private fun BottomBarItem(label: String, icon: ImageVector, selectedIcon: ImageV
     Column(
         modifier
             .fillMaxHeight()
-            .selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
+            // Settings opens a screen: a button, not a tab.
+            .then(
+                if (isTab) Modifier.selectable(selected, interaction, indication = null, role = Role.Tab, onClick = onClick)
+                else Modifier.clickable(interaction, indication = null, role = Role.Button, onClick = onClick),
+            )
             .pressScale(interaction, 0.9f)
             .padding(top = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -590,9 +674,10 @@ private fun BottomBarItem(label: String, icon: ImageVector, selectedIcon: ImageV
         }
         Text(
             label,
-            style = MaterialTheme.typography.labelMedium,
+            style = style,
             color = labelColor,
             modifier = Modifier.padding(top = 4.dp),
+            maxLines = 1, softWrap = false,
         )
     }
 }

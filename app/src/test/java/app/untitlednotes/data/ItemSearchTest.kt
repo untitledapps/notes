@@ -1,5 +1,9 @@
 package app.untitlednotes.data
 
+import io.github.untitledapps.kit.whatsnew.*
+
+import io.github.untitledapps.kit.theme.*
+
 import io.github.untitledapps.contract.NotesContract.TYPE_GROCERY
 import io.github.untitledapps.contract.NotesContract.TYPE_NOTE
 import io.github.untitledapps.contract.NotesContract.TYPE_TASK

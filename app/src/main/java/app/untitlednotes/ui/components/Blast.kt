@@ -1,5 +1,15 @@
 package app.untitlednotes.ui.components
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
@@ -74,7 +84,7 @@ import kotlin.random.Random
  */
 @Stable
 class BlastState(private val scope: CoroutineScope, val resources: Resources) {
-    internal class Event(val title: String, val sheetText: String, val onUndo: (() -> Unit)?, val papers: List<Color>, val ink: Color?)
+    internal class Event(val title: String, val sheetText: String, val onUndo: (() -> Unit)?, val papers: List<Color>, val ink: Color?, val action: String? = null)
 
     internal var event by mutableStateOf<Event?>(null)
     /** True while the shredder plays (it blocks touches); afterwards only the bar stays. */
@@ -108,6 +118,23 @@ class BlastState(private val scope: CoroutineScope, val resources: Resources) {
             fade.animateTo(1f, tween(420, easing = LinearEasing))
             shredding = false
             delay(2600)
+            bar.animateTo(0f, tween(220))
+            event = null
+        }
+    }
+
+    /**
+     * Only the bar, no shredder: a change that deletes nothing ("All unchecked"), with Undo; or
+     * something to know, whose button is [action] and runs [onUndo].
+     */
+    fun notice(title: String, action: String? = null, onUndo: (() -> Unit)? = null) {
+        job?.cancel()
+        event = Event(title, title, onUndo, emptyList(), null, action)
+        shredding = false
+        job = scope.launch {
+            bar.snapTo(0f)
+            bar.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 400f))
+            delay(if (action == null) 3000 else 8000) // nothing the user just did: time to notice it and read
             bar.animateTo(0f, tween(220))
             event = null
         }
@@ -262,8 +289,12 @@ fun BlastHost(state: BlastState) {
                     translationY = (1f - b) * 32.dp.toPx()
                 },
         ) {
-            Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(event.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // A longer button goes under the text, which keeps the whole width.
+            if (event.action != null) Column(Modifier.padding(start = 20.dp, end = 8.dp, top = 16.dp, bottom = 4.dp)) {
+                Text(event.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(end = 12.dp).semantics { liveRegion = LiveRegionMode.Polite })
+                TextButton(onClick = { event.onUndo?.invoke(); state.dismiss() }, Modifier.align(Alignment.End)) { Text(event.action, color = scheme.inversePrimary) }
+            } else Row(Modifier.padding(start = 20.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(event.title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 event.onUndo?.let { undo ->
                     TextButton(onClick = { undo(); haptic(HapticFeedbackType.Confirm); state.dismiss() }) {
                         Text(stringResource(R.string.undo), color = scheme.inversePrimary)

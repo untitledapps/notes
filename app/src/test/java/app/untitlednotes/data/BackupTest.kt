@@ -1,6 +1,10 @@
 package app.untitlednotes.data
 
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.whatsnew.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.theme.Accent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -61,5 +65,19 @@ class BackupTest {
     @Test fun `blank note detection`() {
         assertTrue(Note(1, " ", "\n").isBlank)
         assertEquals(false, Note(1, "", "x").isBlank)
+    }
+
+    @Test fun `steps and places from a damaged backup are cleaned too`() {
+        val far = PlaceReminder("Nowhere", 123.0, 500.0)
+        val bad = sample.copy(
+            tasks = listOf(TaskItem(2, "Task", steps = listOf(Step(1, "a"), Step(1, "twin")), place = PlaceReminder("Home", 48.8, 2.3, radius = 1))),
+            notes = listOf(Note(1, "A", "", place = far)),
+            stores = listOf(Store(3, "Shop", place = far)),
+        )
+        val b = bad.sanitized()
+        assertEquals(listOf("a"), b.tasks.single().steps.map { it.text })
+        assertEquals(PlaceReminder.MIN_RADIUS, b.tasks.single().place!!.radius)
+        assertEquals(null, b.notes.single().place)
+        assertEquals(null, b.stores.single().place)
     }
 }

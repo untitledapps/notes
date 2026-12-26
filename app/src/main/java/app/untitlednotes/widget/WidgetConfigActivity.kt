@@ -1,14 +1,35 @@
 package app.untitlednotes.widget
 
+import io.github.untitledapps.kit.settings.shrinkToFit
+import io.github.untitledapps.kit.components.LocalHostedBack
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.BoxWithConstraints
+
+
+import io.github.untitledapps.kit.theme.ThemeMode
+
+import androidx.compose.runtime.saveable.rememberSaveable
+
+
+
+
+import app.untitlednotes.ui.theme.look
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.ui.res.stringResource
 import app.untitlednotes.R
-import app.untitlednotes.ui.settings.SettingRow
-import app.untitlednotes.ui.settings.SwitchRow
-import app.untitlednotes.ui.settings.ChoiceRow
-import app.untitlednotes.ui.settings.settingsGroup
-import app.untitlednotes.ui.settings.SettingsPage
+import io.github.untitledapps.kit.settings.SettingRow
+import io.github.untitledapps.kit.settings.SwitchRow
+import io.github.untitledapps.kit.settings.ChoiceRow
+import io.github.untitledapps.kit.settings.settingsGroup
+import io.github.untitledapps.kit.settings.SettingsPage
 import app.untitlednotes.ui.notes.headline
 import androidx.compose.ui.text.style.TextOverflow
 import android.appwidget.AppWidgetManager
@@ -17,45 +38,35 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import app.untitlednotes.ui.settings.SliderRow
+import io.github.untitledapps.kit.settings.SliderRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import app.untitlednotes.ui.theme.swatch
-import androidx.compose.ui.layout.layout
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import io.github.untitledapps.kit.theme.swatch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -64,7 +75,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.untitlednotes.app
-import app.untitlednotes.ui.theme.UntitledTheme
+import io.github.untitledapps.kit.theme.UntitledTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.math.roundToInt
@@ -89,18 +100,19 @@ class WidgetConfigActivity : ComponentActivity() {
         val shown = WidgetType.of(this, widgetId, current)
         val store = app.store
         setContent {
-            UntitledTheme(store.settings) {
+            UntitledTheme(store.settings.look(), haptics = store.settings.haptics) {
                 val scope = rememberCoroutineScope()
-                var content by remember { mutableStateOf(shown) }
-                var theme by remember { mutableStateOf(current.theme) }
-                var opacity by remember { mutableFloatStateOf(current.opacity) }
-                var textSize by remember { mutableStateOf(current.textSize) }
-                var showHeader by remember { mutableStateOf(current.showHeader) }
-                var tinted by remember { mutableStateOf(current.tinted ?: false) }
-                var tintColor by remember { mutableStateOf(current.tintColor) }
-                var showNotes by remember { mutableStateOf(current.showNotes) }
-                var showLabels by remember { mutableStateOf(current.showLabels) }
-                var noteId by remember { mutableLongStateOf(current.noteId ?: store.widgetNote(null)?.id ?: -1L) }
+                // Kept through a rotation, like everything picked here.
+                var content by rememberSaveable { mutableStateOf(shown) }
+                var theme by rememberSaveable { mutableStateOf(current.theme) }
+                var opacity by rememberSaveable { mutableFloatStateOf(current.opacity) }
+                var textSize by rememberSaveable { mutableStateOf(current.textSize) }
+                var showHeader by rememberSaveable { mutableStateOf(current.showHeader) }
+                var tinted by rememberSaveable { mutableStateOf(current.tinted ?: false) }
+                var tintColor by rememberSaveable { mutableStateOf(current.tintColor) }
+                var showNotes by rememberSaveable { mutableStateOf(current.showNotes) }
+                var showLabels by rememberSaveable { mutableStateOf(current.showLabels) }
+                var noteId by rememberSaveable { mutableLongStateOf(current.noteId ?: store.widgetNote(null)?.id ?: -1L) }
 
                 fun save() = scope.launch {
                     WidgetSettingsStore.save(
@@ -119,6 +131,8 @@ class WidgetConfigActivity : ComponentActivity() {
                 // Same page, cards and rows as the app's settings.
                 val contentTitle = stringResource(R.string.widget_content)
                 val lookTitle = stringResource(R.string.widget_look)
+                // Android plays its own back between screens, the one under in view.
+                CompositionLocalProvider(LocalHostedBack provides true) {
                 SettingsPage(
                     stringResource(R.string.widget), onBack = ::finish,
                     floating = {
@@ -157,7 +171,7 @@ class WidgetConfigActivity : ComponentActivity() {
                     )
                     settingsGroup(
                         lookTitle,
-                        { ChoiceRow(stringResource(R.string.theme), listOf("system", "light", "dark"), theme, { stringResource(when (it) { "light" -> R.string.theme_light; "dark" -> R.string.theme_dark; else -> R.string.theme_system }) }) { theme = it } },
+                        { ChoiceRow(stringResource(io.github.untitledapps.kit.R.string.kit_theme), listOf("system", "light", "dark"), theme, { stringResource(when (it) { "light" -> ThemeMode.Light; "dark" -> ThemeMode.Dark; else -> ThemeMode.System }.label) }) { theme = it } },
                         {
                             SliderRow(
                                 stringResource(R.string.background_opacity),
@@ -199,6 +213,7 @@ class WidgetConfigActivity : ComponentActivity() {
                         },
                     )
                 }
+                }
             }
         }
     }
@@ -207,6 +222,9 @@ class WidgetConfigActivity : ComponentActivity() {
 /** Background choices, each with a dot of its color. */
 @Composable
 private fun BackgroundSegments(options: List<Triple<String, String, Color>>, selected: String, onSelect: (String) -> Unit) {
+    // Narrow segments (small screen, large text): no dot, its room goes to the label.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val roomy = maxWidth / options.size >= 110.dp
     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         options.forEachIndexed { i, (key, label, color) ->
             SegmentedButton(
@@ -214,13 +232,14 @@ private fun BackgroundSegments(options: List<Triple<String, String, Color>>, sel
                 onClick = { onSelect(key) },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 icon = {
-                    Box(
+                    if (roomy) Box(
                         Modifier.size(16.dp).clip(CircleShape).background(color)
                             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
                     )
                 },
-            ) { Text(label) }
+            ) { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, autoSize = shrinkToFit()) }
         }
+    }
     }
 }
 

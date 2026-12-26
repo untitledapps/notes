@@ -1,5 +1,16 @@
 package app.untitlednotes
 
+import androidx.compose.runtime.LaunchedEffect
+import app.untitlednotes.system.LaunchKey
+
+import app.untitlednotes.ui.theme.look
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import app.untitlednotes.system.NoteLock
 import app.untitlednotes.ui.AddRequest
 import app.untitlednotes.ui.OpenRequest
@@ -17,8 +28,9 @@ import app.untitlednotes.data.WhatsNew
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import io.github.untitledapps.kit.components.receiveBackProgress
 import app.untitlednotes.ui.App
-import app.untitlednotes.ui.theme.UntitledTheme
+import io.github.untitledapps.kit.theme.UntitledTheme
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { app.store }
@@ -38,7 +50,12 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) readRequests(intent)
         clearRequests(intent)
         setContent {
-            UntitledTheme(store.settings) {
+            // An unlocked note isn't shown among the recent apps (Android 13 and up).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val hide = NoteLock.anyOpen
+                LaunchedEffect(hide) { setRecentsScreenshotEnabled(!hide) }
+            }
+            UntitledTheme(store.settings.look(), haptics = store.settings.haptics) {
                 App(
                     store, requestedTab, onTabHandled = { requestedTab = null },
                     requestedNote = requestedNote, onNoteHandled = { requestedNote = null },
@@ -58,6 +75,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        receiveBackProgress()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readRequests(intent)
@@ -66,6 +88,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun readRequests(intent: Intent) {
+        // Only the app's own intents choose where it opens: any app can start this screen.
+        if (!LaunchKey.trusted(this, intent)) return
         Shortcuts.used(this, intent)
         intent.getIntExtra(Notifications.EXTRA_TAB, -1).takeIf { it >= 0 }?.let { requestedTab = it }
         intent.getLongExtra(Notifications.EXTRA_NOTE, -1).takeIf { it >= 0 }?.let { requestedNote = it }
@@ -82,6 +106,7 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra(Notifications.EXTRA_TASK)
         intent.removeExtra(Notifications.EXTRA_ADD)
         intent.removeExtra(Notifications.EXTRA_SEEN)
+        intent.removeExtra(LaunchKey.EXTRA)
     }
 
     override fun onStart() {
@@ -96,8 +121,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         app.wentToBackground(System.currentTimeMillis())
-        NoteLock.relock()
-        // Never lose the last keystrokes when the app goes to the background.
-        store.flush()
+        // Turning the phone is not leaving.
+        if (!isChangingConfigurations) NoteLock.relock()
+        // Never lose the last keystrokes when the app goes to the background. (A full disk: tried
+        // again with the next change.)
+        runCatching { store.flush() }
     }
 }

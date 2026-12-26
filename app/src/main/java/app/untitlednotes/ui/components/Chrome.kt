@@ -1,5 +1,14 @@
 package app.untitlednotes.ui.components
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.TextAutoSize
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.width
@@ -108,7 +117,13 @@ fun BigTitle(
     // "1 Item to buy" stays on one line on a small screen or with a large font.
     Column(modifier.fillMaxWidth().padding(start = 8.dp, top = 12.dp, bottom = 16.dp)) {
         Row(verticalAlignment = Alignment.Top) {
-            Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            // One line, never cut mid-word: with large text and a narrow screen, it shrinks to fit beside the buttons.
+            val style = MaterialTheme.typography.displaySmall
+            Text(
+                title, style = style, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = style.fontSize),
+            )
             CompositionLocalProvider(
                 LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
             ) { Row(content = actions) }

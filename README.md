@@ -4,7 +4,7 @@
 
 # Untitled Notes
 
-**Notes, tasks, groceries. That's it.**
+**Notes, tasks, groceries.**
 
 <a href="https://github.com/untitledapps/notes/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/untitledapps/notes/badges/version-dark.svg" /><img src="https://raw.githubusercontent.com/untitledapps/notes/badges/version-light.svg" alt="Latest version" /></picture></a>
 <a href="https://github.com/untitledapps/notes/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/untitledapps/notes/badges/downloads-dark.svg" /><img src="https://raw.githubusercontent.com/untitledapps/notes/badges/downloads-light.svg" alt="Downloads" /></picture></a>
@@ -35,6 +35,7 @@ An Android app for the small lists of everyday life. Everything stays on your ph
 </div>
 
 - **Reminders by place**: when you arrive somewhere or leave, for a task, a note or a store, once or at every visit. Pick the place on a map in your colors, or keep it in your places (home, work…).
+- **Earlier versions of your notes**: see what a note said before, and restore it.
 - **Widgets that match your home screen**: tasks, a grocery list or a note, each with its own theme, tint, opacity and text size.
 - **Your data stays yours**: a trash, a daily backup to a folder you pick, and export or import as
   one file.
@@ -52,7 +53,7 @@ Untitled Notes leaves things out, on purpose:
 
 <h2 align="center">🔒 Privacy</h2>
 
-- **Internet only when you need it**: for updates, if you say yes (at each launch, the app asks GitHub if there’s a new update), and for the map and place search while you pick a place for a reminder. Nothing more.
+- **Internet only when you need it**: for updates, if you say yes (once a day, when you open the app, it asks GitHub if there’s a new update), and for the map and place search while you pick a place for a reminder. Nothing more.
 - **Your location stays on the phone**: Android itself watches the places of your reminders. The app never sends where you are, only what you type in the place search.
 - **No cloud backup**: Android's cloud backup and phone-to-phone transfer are turned off.
 - **Notifications, alarms and run at startup** are only used for your reminders, and for the task
@@ -75,9 +76,10 @@ Untitled Notes leaves things out, on purpose:
 | Ignore battery optimizations | Only if you allow it. Keeps reminders on time on phones that stop apps in the background. |
 | Fingerprint or screen lock | Unlock the notes you locked. |
 | Location, also in the background | Only if you set a reminder by place: Android tells the app when you arrive or leave, even when it's closed. |
-| Internet | Updates, only if you turn on Settings › Updates › “Notify me”: at each launch, the app asks GitHub if there’s a new update. The map ([OpenFreeMap](https://openfreemap.org)) and place search ([Photon](https://photon.komoot.io)), only while you pick a place. |
+| Internet | Updates, only if you turn on Settings › Updates › “Check for updates”: once a day, when you open the app, it asks GitHub if there’s a new update. The map ([OpenFreeMap](https://openfreemap.org)) and place search ([Photon](https://photon.komoot.io)), only while you pick a place. |
 | Untitled apps: your notes and tasks | Declared by the app, not asked: only other Untitled apps signed with the same key get it. |
-| Wake lock, Foreground Service, Network state | Added by Android's workManager library, which runs the daily backup. Network state only tells whether a connection exists. |
+| Wake lock, Foreground Service | Added by Android's WorkManager library, which runs the daily backup. |
+| Network state, Wi-Fi state | Added by WorkManager and by the map's library, [MapLibre](https://maplibre.org). They only tell whether there is a connection, and which kind. |
 
 </details>
 
@@ -88,8 +90,8 @@ Untitled Notes leaves things out, on purpose:
 
 <br />
 
-In Settings, use **Export** to save everything as one file, copy it to the new phone, then use
-**Import** there. Android's own transfer doesn't carry the app's data: it's turned off, on purpose.
+In Settings › Data, use **Export everything** to save it all as one file, copy it to the new phone,
+then use **Import a backup** there. Android's own transfer doesn't carry the app's data: it's turned off, on purpose.
 
 </details>
 
@@ -98,8 +100,8 @@ In Settings, use **Export** to save everything as one file, copy it to the new p
 
 <br />
 
-In the folder you picked in Settings. The app writes a backup there once a day. You can also
-export everything by hand at any time.
+In the folder you picked in Settings › Data. The app writes a backup there once a day and keeps the
+last 7. You can also export everything by hand at any time.
 
 </details>
 
@@ -120,7 +122,8 @@ minutes late, turn on **Exact reminders** in Settings › Tasks.
 <br />
 
 No. A lock hides the note behind your fingerprint or screen lock: in the list, the search and the
-widgets. Backups and exports keep it readable, so keep those files somewhere safe.
+widgets. Backups and exports keep it readable: the app asks for your fingerprint or screen lock before
+an export, or when you pick the backup folder. Keep those files somewhere safe.
 
 </details>
 
@@ -129,7 +132,7 @@ widgets. Backups and exports keep it readable, so keep those files somewhere saf
 
 <br />
 
-Tap **Undo** right away, or find it in the **Trash**, in Settings. Deleted notes and tasks stay
+Tap **Undo** right away, or find it in the **Trash**, in Settings › Data. Deleted notes and tasks stay
 there for 30 days, or as long as you chose.
 
 </details>
@@ -150,7 +153,8 @@ items.
 <br />
 
 Yes, in English or French: "Call Paul tomorrow 6pm", "Dentist in 3 days at 10am", "Gym on friday
-morning". The date shows up before you add the task; tap it to leave it out.
+morning". Repeats work too: "Gym every monday 6pm". The date shows up before you add the task; tap it
+to leave it out.
 
 </details>
 

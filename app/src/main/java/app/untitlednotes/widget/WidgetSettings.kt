@@ -1,5 +1,13 @@
 package app.untitlednotes.widget
 
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -61,7 +69,7 @@ internal object WidgetSettingsStore {
     private fun file(context: Context, id: Int) = context.applicationContext.preferencesDataStoreFile("appWidget-$id")
 
     private fun store(context: Context, id: Int): DataStore<Preferences> = synchronized(stores) {
-        stores.getOrPut(id) { PreferenceDataStoreFactory.create { file(context, id) } }
+        stores.getOrPut(id) { PreferenceDataStoreFactory.create(ReplaceFileCorruptionHandler { emptyPreferences() }) { file(context, id) } }
     }
 
     suspend fun load(context: Context, id: Int): WidgetSettings {
@@ -97,9 +105,12 @@ internal object WidgetSettingsStore {
         }
     }
 
-    /** The widgets were removed from the home screen: forget their settings. */
-    fun delete(context: Context, ids: IntArray) {
-        synchronized(stores) { ids.forEach { stores.remove(it) } }
-        ids.forEach { file(context, it).delete() }
+    /**
+     * The widgets were removed from the home screen: forget their settings. A DataStore already
+     * made stays, emptied: a redraw on its way may still read it.
+     */
+    suspend fun delete(context: Context, ids: List<Int>) = ids.forEach { id ->
+        synchronized(stores) { stores[id] }?.edit { it.clear() }
+        file(context, id).delete()
     }
 }

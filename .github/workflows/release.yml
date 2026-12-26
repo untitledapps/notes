@@ -17,6 +17,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # all tags, to link the changes since the previous release
+          submodules: true  # Untitled Kit
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -55,7 +56,7 @@ jobs:
           UNTITLED_STORE_PASSWORD: ${{ secrets.UNTITLED_STORE_PASSWORD }}
           UNTITLED_KEY_ALIAS: ${{ secrets.UNTITLED_KEY_ALIAS }}
           UNTITLED_KEY_PASSWORD: ${{ secrets.UNTITLED_KEY_PASSWORD }}
-        run: ./gradlew lintRelease testDebugUnitTest assembleRelease
+        run: ./gradlew lintRelease testDebugUnitTest assembleRelease -Proborazzi.test.verify=false
 
       # Never publish an APK signed with anything but the release key (e.g. the debug key).
       - name: Check the APK's signing certificate

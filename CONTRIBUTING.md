@@ -6,14 +6,27 @@ in English first, short and plain. The other languages follow from the English t
 
 ## Building
 
-You need JDK 21 or later and the Android SDK (Android Studio installs both).
+You need JDK 21 or later and the Android SDK (Android Studio installs both). The code the Untitled
+apps share is in [Untitled Kit](https://github.com/untitledapps/kit), a submodule in `kit/`, so clone
+with it:
 
 ```sh
+git clone --recurse-submodules https://github.com/untitledapps/notes
+cd notes
 ./gradlew assembleRelease
 ```
 
+Already cloned without it? Run `git submodule update --init`. A change to the kit goes in its own
+repository.
+
 The APK is written to `app/build/outputs/apk/release/`. Release builds run the unit tests first;
 a failing test stops the build.
+
+The unit tests include screen tests that compare each screen with a reference image in
+`app/src/test/screenshots`. Those images are drawn on Windows; on Linux or macOS fonts differ
+slightly, so add `-Proborazzi.test.verify=false` to any command that runs the unit tests (the
+screens are still opened, only the pixel comparison is skipped). After a change to a screen,
+record its new images with `./gradlew testDebugUnitTest -Proborazzi.test.verify=false -Proborazzi.test.record=true`.
 
 Without a signing key, release builds are signed with the debug key, which is fine for trying the
 app. To sign with your own key, create one:
@@ -37,8 +50,9 @@ UNTITLED_KEY_PASSWORD=…
 Other Untitled apps signed with the same key can search the notes, tasks and groceries, open
 them, add a note, a task or a grocery item, check them off, read counts and places, and follow
 the app's colors. Everything they need
-is in [`NotesContract.kt`](app/src/main/java/io/github/untitledapps/contract/NotesContract.kt):
-copy that file as-is into the other app.
+is in [`NotesContract.kt`](https://github.com/untitledapps/kit/blob/main/contract/src/main/java/io/github/untitledapps/contract/NotesContract.kt),
+in [Untitled Kit](https://github.com/untitledapps/kit) (the `kit/` submodule), which every Untitled
+app uses, so both sides always share the same file.
 
 - **Access**: the signature permission `io.github.untitledapps.permission.ACCESS_DATA`
   (`…ACCESS_DATA_DEBUG` for debug builds, which are signed with the debug key). Both apps declare
@@ -56,8 +70,9 @@ copy that file as-is into the other app.
 | `tasks/<id>` | Update `done` = 1 or 0 (no value toggles). |
 | `groceries` | Insert `text` (optional `store_id`, `quantity`): a grocery item. Returns `groceries/<id>`. |
 | `groceries/<id>` | Update `done` = 1 or 0: in the cart or not. |
+| `notes/<id>`, `tasks/<id>`, `groceries/<id>` | Delete (since version 2): takes back an item this app inserted less than a minute ago (an Undo). Notes and tasks go to the trash. Anything else returns 0. |
 | `stores` | Query: the stores, with their color, items left and place. |
-| `summary` | Query: one row, late tasks, today's, tasks left, groceries left, notes. |
+| `summary` | Query: one row, late tasks, today's, tasks left, groceries left, notes, and since version 2 whether the app's sounds are on. |
 | `info` | Query: one row, contract version, app version, sections turned on. |
 | `theme` | Query: one row, theme mode, color source, seed color, palette style, contrast, pure black. |
 
@@ -86,7 +101,7 @@ Before opening one, run:
 and add a line to [CHANGELOG.md](CHANGELOG.md) under the next version.
 
 The interface tests (`app/src/androidTest`) run on a phone or an emulator, and on every pull
-request. To run them yourself, with one device connected:
+request that touches the app. To run them yourself, with one device connected:
 
 ```sh
 ./gradlew connectedDebugAndroidTest
@@ -116,7 +131,9 @@ To fix a translation, edit that language's file. To add a language:
 
 1. Copy `values/strings.xml` to `values-xx/strings.xml` (`xx`: the language code, `pt-rBR` for
    Brazilian Portuguese) and translate the texts, not the `name`s.
-2. Add the code to `localeFilters` in [`app/build.gradle.kts`](app/build.gradle.kts).
+2. Do the same in [Untitled Kit](https://github.com/untitledapps/kit): it holds the texts the
+   Untitled apps share (colors, What's new, updates…). A test fails while one is missing.
+3. Add the code to `localeFilters` in [`app/build.gradle.kts`](app/build.gradle.kts).
 
 Keep `%1$s`, `%d` and the Markdown symbols of `welcome_body` as they are. The changelog
 (What's new) stays in English.

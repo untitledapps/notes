@@ -1,9 +1,22 @@
 package app.untitlednotes.data
 
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import io.github.untitledapps.kit.theme.ColorSource
+import io.github.untitledapps.kit.theme.ContrastChoice
+import io.github.untitledapps.kit.theme.PaletteChoice
+import io.github.untitledapps.kit.theme.ThemeMode
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import android.content.res.Resources
 import androidx.annotation.StringRes
 import app.untitlednotes.R
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -35,8 +48,13 @@ data class Note(
     val locked: Boolean = false,
     /** Shows the note when arriving at (or leaving) a place. */
     val place: PlaceReminder? = null,
+    /** When the text last changed, if something else (a box, the color…) changed since; 0 = unknown. */
+    val textAt: Long = 0,
 ) {
     val isBlank: Boolean get() = title.isBlank() && body.isBlank()
+
+    /** When its words were last changed: what the pause before a new version counts from. */
+    val wordsAt: Long get() = if (textAt in 1..updatedAt) textAt else updatedAt
 }
 
 @Serializable
@@ -73,7 +91,14 @@ fun TaskItem.stepsCount(): String = "${steps.count { it.done }}/${steps.size}"
 fun TaskItem.isLate(now: LocalDateTime = LocalDateTime.now()): Boolean = !done && reminder?.isBefore(now) == true
 
 /** "Mon 7 Dec, 20:33": a reminder in the list, the widget and the notification. */
-val ReminderFormat: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM, HH:mm")
+val ReminderFormat: DateTimeFormatter
+    get() {
+        // Kept until the phone's language changes: the app goes on running through that.
+        val locale = Locale.getDefault()
+        return reminderFormat?.takeIf { it.locale == locale } ?: DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", locale).also { reminderFormat = it }
+    }
+
+@Volatile private var reminderFormat: DateTimeFormatter? = null
 
 fun TaskItem.withStep(text: String): TaskItem =
     copy(steps = steps + Step((steps.maxOfOrNull { it.id } ?: 0) + 1, text.trim()))
@@ -138,8 +163,6 @@ fun Resources.tasksLeft(count: Int): String = getQuantityString(R.plurals.tasks_
 
 fun Resources.itemsToBuy(count: Int): String = getQuantityString(R.plurals.items_to_buy, count, count)
 
-fun Resources.notesCount(count: Int): String = getQuantityString(R.plurals.notes_count, count, count)
-
 object LocalDateTimeSerializer : KSerializer<LocalDateTime> {
     override val descriptor = PrimitiveSerialDescriptor("LocalDateTime", PrimitiveKind.STRING)
     override fun serialize(encoder: Encoder, value: LocalDateTime) = encoder.encodeString(value.toString())
@@ -149,33 +172,7 @@ object LocalDateTimeSerializer : KSerializer<LocalDateTime> {
 // region Settings
 
 @Serializable
-enum class ThemeMode(@StringRes val label: Int) { System(R.string.theme_system), Light(R.string.theme_light), Dark(R.string.theme_dark) }
-
-@Serializable
 enum class NoteSort(@StringRes val label: Int) { Updated(R.string.sort_updated), Created(R.string.sort_created), Title(R.string.sort_title) }
-
-/** Where the app palette comes from. */
-@Serializable
-enum class ColorSource(@StringRes val label: Int) {
-    /** Exactly like the system (Material You). */
-    System(R.string.colors_wallpaper),
-    /** The wallpaper's color with a palette style. */
-    WallpaperStyled(R.string.colors_styled),
-    /** A color picked in the app, with a palette style. */
-    Custom(R.string.colors_custom),
-    /** The standard Material palette. */
-    Baseline(R.string.colors_material),
-}
-
-/** Palette styles from Material Color Utilities (the same ones Android uses). */
-@Serializable
-enum class PaletteChoice(@StringRes val label: Int) {
-    TonalSpot(R.string.palette_tonal_spot), Vibrant(R.string.palette_vibrant), Expressive(R.string.palette_expressive), Neutral(R.string.palette_neutral),
-    Monochrome(R.string.palette_monochrome), Fidelity(R.string.palette_fidelity), Content(R.string.palette_content), Rainbow(R.string.palette_rainbow), FruitSalad(R.string.palette_fruit_salad),
-}
-
-@Serializable
-enum class ContrastChoice(@StringRes val label: Int, val level: Double) { Standard(R.string.contrast_standard, 0.0), Medium(R.string.contrast_medium, 0.5), High(R.string.contrast_high, 1.0) }
 
 /** When the "What's new" sheet opens by itself. */
 @Serializable
@@ -213,6 +210,8 @@ data class AppSettings(
     // Tasks
     /** Tasks without a label under the label groups (true) or above them. */
     val unlabeledTasksLast: Boolean = true,
+    /** Tasks with steps show them open; each one still folds with its arrow. */
+    val stepsOpen: Boolean = false,
     val defaultTaskAccent: Accent = Accent.None,
     /** Ongoing notification listing the tasks to do. */
     val persistentNotification: Boolean = false,
@@ -241,7 +240,7 @@ data class AppSettings(
     val tourStep: Int? = null,
     /** The sample task the tour made for its swipe, removed when the tour ends. */
     val tourDemo: Long? = null,
-    /** Ask GitHub at each launch whether a newer version is out. */
+    /** Ask GitHub once a day whether a newer version is out. */
     val checkUpdates: Boolean = false,
     /** "A newer version may be out" waits until then ("Later"). */
     val updateReminderAt: Long? = null,

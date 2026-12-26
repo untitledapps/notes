@@ -1,5 +1,7 @@
 package app.untitlednotes.system
 
+import io.github.untitledapps.kit.sound.KitSound
+
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.RemoteInput
@@ -53,6 +55,9 @@ object Reminders {
         // later (a repeating task checked off, or a reminder moved): it will ring again then.
         tasks.filter { it.done }.forEach { Notifications.cancelReminder(context, it.id) }
         upcoming.keys.forEach { Notifications.cancelReminder(context, it) }
+        // Nor one whose task was deleted: its Done and +1 h buttons would do nothing.
+        val known = tasks.mapTo(HashSet()) { it.id }
+        showingIds(context).filter { it !in known }.forEach { Notifications.cancelReminder(context, it) }
     }
 
     /** The alarm of [id] went off: no longer waiting to ring. */
@@ -73,6 +78,11 @@ object Reminders {
         val now = if (on) ids + id.toString() else ids - id.toString()
         if (now != ids) prefs.edit { putStringSet(SHOWING, now) }
     }
+
+    /** The tasks whose reminder is in the notification shade. */
+    fun showingIds(context: Context): Set<Long> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getStringSet(SHOWING, emptySet()).orEmpty()
+            .mapNotNullTo(HashSet()) { it.toLongOrNull() }
 
     /** Shows again the reminders an update or a restart took away. */
     fun restore(context: Context, tasks: List<TaskItem>) {
@@ -136,7 +146,7 @@ class TaskActionReceiver : BroadcastReceiver() {
                     UNPIN -> app.store.updateSettings { it.copy(persistentNotification = false) }
                     SNOOZE -> app.store.updateTask(id) { it.copy(reminder = LocalDateTime.now().plusHours(1).withSecond(0).withNano(0)) }
                 }
-                if (intent.action == DONE) Sounds.play(Sounds.Effect.TaskDone)
+                if (intent.action == DONE) Sounds.play(KitSound.TaskDone)
                 if (intent.action == DONE || intent.action == SNOOZE) Notifications.cancelReminder(context, id)
                 app.commit()
             } finally {

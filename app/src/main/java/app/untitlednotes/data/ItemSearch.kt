@@ -1,5 +1,11 @@
 package app.untitlednotes.data
 
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import io.github.untitledapps.contract.NotesContract
 
 /** A row of the data provider (see NotesContract.Items). Pure, so it can be tested. */

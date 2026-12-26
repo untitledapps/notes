@@ -1,5 +1,15 @@
 package app.untitlednotes.widget
 
+import app.untitlednotes.system.signed
+
+import app.untitlednotes.ui.theme.look
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import app.untitlednotes.data.stepsCount
 import app.untitlednotes.data.isLate
 import app.untitlednotes.data.ReminderFormat
@@ -43,11 +53,14 @@ import app.untitlednotes.data.TaskItem
 import app.untitlednotes.markdown.Markdown
 import app.untitlednotes.markdown.NoteLine
 import app.untitlednotes.system.Notifications
-import app.untitlednotes.ui.theme.Accent
-import app.untitlednotes.ui.theme.AccentColors
-import app.untitlednotes.ui.theme.appColorScheme
-import app.untitlednotes.ui.theme.colorsFor
-import app.untitlednotes.ui.theme.swatch
+import io.github.untitledapps.kit.theme.Accent
+import io.github.untitledapps.kit.theme.AccentColors
+import io.github.untitledapps.kit.theme.appColorScheme
+import io.github.untitledapps.kit.theme.colorsFor
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import io.github.untitledapps.kit.theme.swatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -109,7 +122,7 @@ internal enum class WidgetType(val key: String, @StringRes val title: Int, val t
  * Every "open" intent gets its own data URI: Android identifies a PendingIntent by its intent
  * without the extras, so without it all widgets would share one and open the same place.
  */
-private fun open(context: Context, path: String) = Intent(context, MainActivity::class.java)
+private fun open(context: Context, path: String) = Intent(context, MainActivity::class.java).signed(context)
     .setData("untitled://$path".toUri())
     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
@@ -143,6 +156,22 @@ internal fun AppStore.widgetNote(noteId: Long?): Note? =
 // region Updating
 
 internal object Widgets {
+    /** Goes up when a widget asked for from the app has its content: the settings list it again. */
+    var pinned by mutableIntStateOf(0)
+
+    /** Asks the launcher to add a widget showing [type]. */
+    fun pin(context: Context, type: WidgetType) {
+        runCatching {
+            AppWidgetManager.getInstance(context).requestPinAppWidget(
+                ComponentName(context, UntitledWidgetReceiver::class.java), null, WidgetActions.pinned(context, type),
+            )
+        }
+    }
+
+    /** One of the app's own widgets: other apps can send its receivers any id. */
+    fun owns(context: Context, widgetId: Int): Boolean =
+        AppWidgetManager.getInstance(context).getAppWidgetInfo(widgetId)?.provider?.packageName == context.packageName
+
     /** Redraws every widget showing [type] (its data changed). */
     suspend fun update(context: Context, type: WidgetType) {
         WidgetType.allIds(context).forEach { id ->
@@ -184,16 +213,16 @@ internal object Widgets {
 
 open class UntitledWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) =
-        inBackground(context) { ids.forEach { Widgets.update(context, it) } }
+        inBackground(context) { ids.filter { Widgets.owns(context, it) }.forEach { Widgets.update(context, it) } }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
-        inBackground(context) { Widgets.update(context, id) }
+        inBackground(context) { if (Widgets.owns(context, id)) Widgets.update(context, id) }
 
     // The receiver is exported (the launcher needs it): a widget still on the home screen keeps
     // its settings even if another app sends a fake "deleted" broadcast.
     override fun onDeleted(context: Context, ids: IntArray) {
         val manager = AppWidgetManager.getInstance(context)
-        WidgetSettingsStore.delete(context, ids.filter { manager.getAppWidgetInfo(it) == null }.toIntArray())
+        inBackground(context) { WidgetSettingsStore.delete(context, ids.filter { manager.getAppWidgetInfo(it) == null }) }
     }
 
     private fun inBackground(context: Context, block: suspend () -> Unit) {
@@ -242,7 +271,7 @@ private object Schemes {
     fun of(context: Context, app: AppSettings): Pair<ColorScheme, ColorScheme> {
         val now = System.currentTimeMillis()
         cached?.let { if (key == app && now - at < 2_000) return it }
-        return (appColorScheme(context, app, dark = false) to appColorScheme(context, app, dark = true)).also {
+        return (appColorScheme(context, app.look(), dark = false) to appColorScheme(context, app.look(), dark = true)).also {
             key = app; at = now; cached = it
         }
     }
@@ -489,7 +518,7 @@ private fun note(context: Context, settings: WidgetSettings, store: AppStore, si
     return frame(
         context, s, noteIntent(context, note.id).activity(context),
         Header(
-            note.title.ifBlank { context.getString(R.string.widget_notes) },
+            note.title.ifBlank { context.getString(if (note.locked) R.string.note_locked else R.string.widget_notes) },
             star = note.favorite,
             count = if (checks.isEmpty()) null else "${checks.count { it.checked }}/${checks.size}",
             progress = if (checks.isEmpty()) null else checks.count { it.checked }.toFloat() / checks.size,

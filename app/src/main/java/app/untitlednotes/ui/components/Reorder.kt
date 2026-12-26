@@ -1,5 +1,21 @@
 package app.untitlednotes.ui.components
 
+import app.untitlednotes.R
+
+import androidx.compose.ui.res.stringResource
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.customActions
+
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+
+import io.github.untitledapps.kit.settings.*
+
+import io.github.untitledapps.kit.theme.*
+
+import io.github.untitledapps.kit.components.*
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -69,6 +85,27 @@ class ReorderState(
         haptic(HapticFeedbackType.SegmentFrequentTick)
     }
 
+    /** Labels of the screen reader's "Move up" / "Move down" actions (set when remembered). */
+    internal var upLabel = ""
+    internal var downLabel = ""
+
+    /** One step up (-1) or down (1), past items that can't move: a screen reader's way to reorder. */
+    fun moveBy(key: Any, step: Int): Boolean {
+        val items = list.layoutInfo.visibleItemsInfo
+        val current = items.firstOrNull { it.key == key } ?: return false
+        val target = (if (step < 0) items.filter { it.index < current.index }.asReversed() else items.filter { it.index > current.index })
+            .firstOrNull { canMove(it.key) } ?: return false
+        onMove(key, target.key)
+        haptic(HapticFeedbackType.SegmentTick)
+        return true
+    }
+
+    /** The screen reader's "Move up" / "Move down": put them on the node it focuses for that item. */
+    fun actions(key: Any) = listOf(
+        CustomAccessibilityAction(upLabel) { moveBy(key, -1) },
+        CustomAccessibilityAction(downLabel) { moveBy(key, 1) },
+    )
+
     fun end() {
         val start = offset
         settling = scope.launch {
@@ -90,7 +127,10 @@ fun rememberReorderState(
     val haptic by rememberUpdatedState(rememberHaptics())
     val move by rememberUpdatedState(onMove)
     val can by rememberUpdatedState(canMove)
+    val up = stringResource(R.string.move_up)
+    val down = stringResource(R.string.move_down)
     return remember(list) { ReorderState(list, scope, { can(it) }, { a, b -> move(a, b) }, { haptic(it) }) }
+        .apply { upLabel = up; downLabel = down }
 }
 
 /** Applies the lifted look to the dragged row and normal placement animation to the others. */
@@ -108,7 +148,7 @@ fun Modifier.reorderable(scope: LazyItemScope, state: ReorderState, key: Any): M
     }
 
 /** Put this on the drag handle icon of a row. */
-fun Modifier.dragHandle(state: ReorderState, key: Any): Modifier = pointerInput(key) {
+fun Modifier.dragHandle(state: ReorderState, key: Any): Modifier = semantics(mergeDescendants = true) { customActions = state.actions(key) }.pointerInput(key) {
     detectDragGestures(
         onDragStart = { state.start(key) },
         onDragEnd = { state.end() },
@@ -119,7 +159,7 @@ fun Modifier.dragHandle(state: ReorderState, key: Any): Modifier = pointerInput(
     }
 }
 
-/** Whole-row variant: long-press the row, then drag it (no handle needed). */
+/** Whole-row variant: long-press the row, then drag it (no handle needed). Its clickable part takes [ReorderState.actions]. */
 fun Modifier.longPressDrag(state: ReorderState, key: Any): Modifier = pointerInput(key) {
     detectDragGesturesAfterLongPress(
         onDragStart = { state.start(key) },

@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.roborazzi)
 }
 
 /**
@@ -20,7 +21,7 @@ val releaseKey = secret("UNTITLED_STORE_FILE")?.let(::file)?.takeIf { it.exists(
 /** Bump here for every release: MAJOR = breaking change (e.g. backup format), MINOR = features, PATCH = fixes. */
 object appVersion {
     const val major = 1
-    const val minor = 4
+    const val minor = 5
     const val patch = 0
 }
 
@@ -83,6 +84,10 @@ android {
     testOptions {
         // Plain JVM tests: Android framework calls return defaults instead of throwing.
         unitTests.isReturnDefaultValues = true
+        // Screen tests run on the JVM (Robolectric) and need the app's resources.
+        unitTests.isIncludeAndroidResources = true
+        // Robolectric's Android copies go in the Gradle home (D:\.code\.tools\gradle), not in ~/.m2.
+        unitTests.all { it.systemProperty("maven.repo.local", gradle.gradleUserHomeDir.resolve("robolectric").path) }
     }
 
     // The root CHANGELOG.md is shipped in the app (What's new screen).
@@ -101,6 +106,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":kit-ui"))
+    implementation(project(":kit-contract"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
@@ -113,12 +120,12 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.serialization.json)
-    implementation(libs.materialkolor)
     implementation(libs.work.runtime)
     implementation(libs.emoji.picker)
     implementation(libs.core.remoteviews)
     // The map of location reminders (vector, drawn in the app's colors).
     implementation(libs.maplibre)
+    implementation(libs.okhttp)
     // Installs the startup profile below on phones that don't get it from the store.
     implementation(libs.profileinstaller)
     // The startup profile: the code compiled ahead at install (see the baselineprofile module).
@@ -126,6 +133,14 @@ dependencies {
     testImplementation(libs.junit)
     // The real org.json: Android's is only a stub in unit tests.
     testImplementation(libs.orgjson)
+    // Screens drawn on the JVM (Robolectric) and compared with reference images (Roborazzi).
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.work.testing)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.test.ext.junit)
@@ -143,4 +158,9 @@ tasks.named("preBuild") { dependsOn(copyChangelog) }
 // a failing test stops the build, so a regression never reaches the phone.
 tasks.matching { it.name == "assembleRelease" || it.name == "bundleRelease" }.configureEach {
     dependsOn("testDebugUnitTest")
+}
+
+// Reference images live with the tests; gradle.properties turns the comparison on (see the commands there).
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
 }

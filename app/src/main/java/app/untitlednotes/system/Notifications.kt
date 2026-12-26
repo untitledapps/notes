@@ -1,6 +1,6 @@
 package app.untitlednotes.system
 
-import app.untitlednotes.ui.theme.Accent
+import io.github.untitledapps.kit.theme.Accent
 
 import app.untitlednotes.data.itemsToBuy
 
@@ -33,7 +33,7 @@ import app.untitlednotes.MainActivity
 import app.untitlednotes.R
 import app.untitlednotes.data.AppStore
 import app.untitlednotes.data.TaskItem
-import app.untitlednotes.ui.theme.swatch
+import io.github.untitledapps.kit.theme.swatch
 import app.untitlednotes.data.tasksLeft
 
 object Notifications {
@@ -93,7 +93,7 @@ object Notifications {
     /** Opens the app straight on the Tasks tab. */
     fun openTasks(context: Context): PendingIntent = PendingIntent.getActivity(
         context, TAB_TASKS,
-        Intent(context, MainActivity::class.java)
+        Intent(context, MainActivity::class.java).signed(context)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_TAB, TAB_TASKS),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -102,7 +102,7 @@ object Notifications {
     /** A reminder tapped: the Tasks tab, and the reminder is seen (it won't come back after an update). */
     private fun openReminder(context: Context, taskId: Long): PendingIntent = PendingIntent.getActivity(
         context, reminderId(taskId),
-        Intent(context, MainActivity::class.java)
+        Intent(context, MainActivity::class.java).signed(context)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(EXTRA_TAB, TAB_TASKS)
             .putExtra(EXTRA_SEEN, taskId),
@@ -174,15 +174,14 @@ object Notifications {
         val text = listOf(placeLine(context, place), preview).filter { it.isNotBlank() }.joinToString("\n")
         val open = PendingIntent.getActivity(
             context, (note.id % 1_000_000).toInt() + 3_000_000,
-            Intent(context, MainActivity::class.java)
+            Intent(context, MainActivity::class.java).signed(context)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_NOTE, note.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val title = note.title.ifBlank { note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }
-            .ifBlank { context.getString(R.string.untitled) }
+        val title = placeNoteTitle(note).ifBlank { context.getString(if (note.locked) R.string.note_locked else R.string.untitled) }
         context.getSystemService(NotificationManager::class.java)
-            .notify(30_000 + (note.id % 1_000_000).toInt(), placeBuilder(context, title, text, note.accent, open).build())
+            .notify(placeNoteId(note.id), placeBuilder(context, title, text, note.accent, open).build())
     }
 
     fun showPlaceStore(context: Context, store: Store, left: List<String>, place: PlaceReminder) {
@@ -190,7 +189,7 @@ object Notifications {
         val text = placeLine(context, place) + "\n" + context.resources.itemsToBuy(left.size) + " · " + left.take(6).joinToString(", ")
         val open = PendingIntent.getActivity(
             context, (store.id % 1_000_000).toInt() + 4_000_000,
-            Intent(context, MainActivity::class.java)
+            Intent(context, MainActivity::class.java).signed(context)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_STORE, store.id),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -204,6 +203,12 @@ object Notifications {
         Reminders.showing(context, taskId, false)
         context.getSystemService(NotificationManager::class.java).cancel(reminderId(taskId))
     }
+
+    /** The location reminder of a note just locked or deleted: it shows the start of its text. */
+    fun cancelPlaceNote(context: Context, noteId: Long) =
+        context.getSystemService(NotificationManager::class.java).cancel(placeNoteId(noteId))
+
+    private fun placeNoteId(noteId: Long) = 30_000 + (noteId % 1_000_000).toInt()
 
     private fun reminderId(taskId: Long) = 10_000 + (taskId % 1_000_000).toInt()
 
@@ -303,3 +308,7 @@ object Notifications {
     }
     // endregion
 }
+
+/** A note's title in its place notification: its first line if it has no title (not a locked one's). Blank: say so. */
+internal fun placeNoteTitle(note: Note): String =
+    note.title.ifBlank { if (note.locked) "" else note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty() }

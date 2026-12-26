@@ -1,5 +1,9 @@
 package app.untitlednotes.data
 
+import io.github.untitledapps.kit.whatsnew.*
+
+import io.github.untitledapps.kit.theme.*
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -71,5 +75,51 @@ class QuickDateTest {
         check("Tomorrow", "Tomorrow", null) // a date alone is not a task
         check("Demain 18h", "Demain 18h", null)
         assertNull(QuickDate.parse("Rappeler aujourd'hui à 8h", now).at) // already past
+    }
+
+    @Test
+    fun noTimeAtAllIsNoReminder() {
+        // "in 0 min" would be a reminder already late.
+        val now = at(3, 1, 10)
+        assertNull(QuickDate.parse("Call Paul in 0 min", now).at)
+        assertNull(QuickDate.parse("Appeler Paul dans 0 h", now).at)
+    }
+
+    private fun repeats(input: String, text: String, at: LocalDateTime, unit: RepeatUnit, every: Int = 1, days: Set<Int> = emptySet()) {
+        val p = QuickDate.parse(input, now)
+        assertEquals(input, text, p.text)
+        assertEquals(input, at, p.at)
+        assertEquals(input, Repeat(unit, every, days, at), p.repeat)
+    }
+
+    @Test fun `french repeats`() {
+        repeats("Sortir les poubelles chaque lundi 19h", "Sortir les poubelles", at(12, 7, 19), RepeatUnit.Week)
+        repeats("Arroser les plantes tous les jours", "Arroser les plantes", at(12, 7, 9), RepeatUnit.Day) // 9:00 is past
+        repeats("Café tous les jours à 8h", "Café", at(12, 7, 8), RepeatUnit.Day)
+        repeats("Médicament tous les soirs", "Médicament", at(12, 6, 19), RepeatUnit.Day)
+        repeats("Sport tous les lundis et jeudis à 18h", "Sport", at(12, 7, 18), RepeatUnit.Week, days = setOf(1, 4))
+        repeats("Payer le loyer le 5 de chaque mois", "Payer le loyer", at(1, 5, 9, y = 2027), RepeatUnit.Month)
+        repeats("Lessive toutes les 2 semaines samedi", "Lessive", at(12, 12, 9), RepeatUnit.Week, every = 2)
+        repeats("Réunion d’équipe en semaine à 9h30", "Réunion d’équipe", at(12, 7, 9, 30), RepeatUnit.Week, days = (1..5).toSet())
+        repeats("Bilan tous les ans", "Bilan", at(12, 7, 9), RepeatUnit.Year)
+    }
+
+    @Test fun `english repeats`() {
+        repeats("Water plants every other day", "Water plants", at(12, 7, 9), RepeatUnit.Day, every = 2)
+        repeats("Gym every Monday, Wednesday and Friday 7am", "Gym", at(12, 7, 7), RepeatUnit.Week, days = setOf(1, 3, 5))
+        repeats("Standup every weekday 9:30", "Standup", at(12, 7, 9, 30), RepeatUnit.Week, days = (1..5).toSet())
+        repeats("Rent on the 1st of every month", "Rent", at(1, 1, 9, y = 2027), RepeatUnit.Month)
+        repeats("Bins every week tomorrow 7pm", "Bins", at(12, 7, 19), RepeatUnit.Week)
+    }
+
+    @Test fun `words that only look like a repeat`() {
+        for (input in listOf("Lire tous les livres", "Ranger tous les jouets", "Every time I go out", "Chaque chose en son temps")) {
+            val p = QuickDate.parse(input, now)
+            assertEquals(input, input, p.text)
+            assertNull(input, p.at)
+            assertNull(input, p.repeat)
+        }
+        // A repeat alone is not a task.
+        assertNull(QuickDate.parse("Chaque lundi", now).at)
     }
 }

@@ -1,5 +1,6 @@
 package app.untitlednotes.markdown
 
+import app.untitlednotes.data.cut
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
@@ -11,9 +12,9 @@ import androidx.compose.ui.text.style.TextDecoration
 object Links {
     /**
      * "https://…", "http://…" or "www.…", up to a space; punctuation that ends a sentence
-     * ("see example.com.") or closes a bracket is left out.
+     * ("see example.com.") or closes a bracket is left out, and so are the marks of "**bold**", "`code`" and "~~struck~~".
      */
-    private val bare = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+[^\s<>"'.,;:!?)\]}»]""")
+    private val bare = Regex("""(?i)\b(?:https?://|www\.)[^\s<>"]+[^\s<>"'.,;:!?)\]}»*`~]""")
     private val markdown = Regex("""\[([^]]+)]\(([^)\s]+)\)""")
 
     /** A bare address as a link target: "www.x.org" opens as "https://www.x.org". */
@@ -50,5 +51,5 @@ object Links {
 
     /** Short form for a button: "example.com/page" without "https://www.". */
     fun display(url: String): String =
-        url.replace(Regex("(?i)^https?://(www\\.)?"), "").trimEnd('/').let { if (it.length > 32) it.take(31) + "…" else it }
+        url.replace(Regex("(?i)^https?://(www\\.)?"), "").trimEnd('/').let { if (it.length > 32) it.cut(31) + "…" else it }
 }
