@@ -19,11 +19,11 @@ coreRemoteviews = "1.1.0"
 benchmark = "1.5.0"
 uiautomator = "2.4.1"
 profileinstaller = "1.4.1"
-maplibre = "13.8.1"
+maplibre = "13.9.0"
 # The one MapLibre brings: keep them in step.
-okhttp = "4.12.0"
+okhttp = "5.5.1"
 robolectric = "4.18.1"
-roborazzi = "1.82.0"
+roborazzi = "1.84.0"
 
 [libraries]
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
